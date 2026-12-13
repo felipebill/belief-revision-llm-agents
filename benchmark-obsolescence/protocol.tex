@@ -1,0 +1,112 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+
+\title{An Obsolescence Benchmark for Code Agents:\\Mapping and Construction Protocol}
+\author{Felipe Luiz Bill}
+\date{Protocol v1, December 2026 \todo{freeze date before running}}
+\begin{document}
+\maketitle
+
+\section{Context and objective}
+The three studies of the dissertation need the same thing to be testable: tasks of a code agent in which some of the available information is \emph{no longer true}, with a gold record of what was superseded, by what, and from which source. Study 1 found 35 of 279 studies evaluated on code agents~\cite{study1}, and the widely used memory benchmarks (LoCoMo, LongMemEval) contain little contradiction, so belief-revision mechanisms cannot show an effect there. This protocol has two parts: (A) a targeted mapping of existing benchmarks, to show which properties they lack; and (B) the construction of a benchmark of merge-request review and issue resolution on real repositories, with natural and planted obsolescence, shared by Studies 1, 2 and 3.
+
+\section*{Part A --- Mapping of existing benchmarks}
+
+\subsection*{Questions}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+BQ1 & Which benchmarks evaluate LLM agents, RAG or agent memory under outdated, contradictory or superseded information? \\
+BQ2 & Which kind of obsolescence do they contain (API or version change, fact update, documentation drift, reverted change, reopened issue, conflicting sources of different reliability), and is it natural or injected? \\
+BQ3 & Is the task single-turn (QA, completion) or agentic and multi-step? Is there an environment with tools and executable checks? \\
+BQ4 & Is there a gold record of supersession (which fact replaced which, when, from which source)? \\
+BQ5 & Which metrics (task success, use of stale facts, cost in tokens, tool calls, cache), domain (code in particular), size, contamination control, licence and availability? \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{Search}
+Same sources, date discipline and procedure as Studies 1 to 3 (Scopus; OpenReview including the NeurIPS Datasets and Benchmarks track; ACL Anthology; ACM DL), period 2023--2026. Because benchmarks are often released as preprints with public data, arXiv-only benchmarks with public data and a stated licence are \emph{included in a separate stratum} and reported apart.
+
+{\small
+\begin{description}[leftmargin=1.5em]
+\item[A] ((llm* OR language* OR model* OR software* OR code* OR coding* OR web* OR tool*) W/3 agent*) OR agentic* OR "retrieval-augmented" OR RAG OR "long-term memory" OR "agent memory"
+\item[B] benchmark* OR dataset* OR "test suite" OR testbed OR "evaluation framework"
+\item[C] stale* OR outdated OR obsolete OR supersed* OR conflict* OR contradict* OR "knowledge update*" OR "knowledge conflict*" OR "temporal validity" OR evolv* OR "version* change*" OR "API update*" OR "API evolution" OR deprecat* OR drift OR revert*
+\item[Query] A AND B AND C, PUBYEAR 2023--2026.
+\end{description}}
+
+\textbf{Seeds and controls.} The benchmarks named in the Study 1 extraction (field \emph{Benchmarks}), the benchmarks excluded by the benchmark rule of CI1 in Studies 1 to 3, and: SWE-bench Verified and Terminal-Bench (agentic code, no planted obsolescence); LoCoMo and LongMemEval (memory); ClashEval and RAMDocs (conflicting evidence); evolving-API studies such as \emph{When LLMs Lag Behind} and \emph{When Retrieval Hurts Code Completion} (staleness in code); WK-Drift and the prospective-memory benchmark found in Study 1. Venues are confirmed at calibration.
+
+\subsection*{Criteria and form}
+Include: a benchmark or dataset whose instances evaluate an LLM system when some available information is outdated, contradicted or superseded, with public data. Exclude: benchmarks of parametric knowledge only (closed-book QA on updated facts), and benchmarks without any obsolescence (kept as seeds). Screening, snowballing to saturation and the blind agreement sample follow Study 1; the form records BQ2 to BQ5 per benchmark. The gap table rates: R1 agentic multi-step task with tools; R2 code domain with executable checks; R3 natural obsolescence mined from history; R4 planted obsolescence with control; R5 several sources of different reliability; R6 gold supersession record; R7 constraints that must survive (importance); R8 cost metrics with cache; R9 contamination control.
+
+\section*{Part B --- Construction of the benchmark}
+
+\subsection*{Requirements}
+The benchmark must satisfy R1 to R9 above. Each instance is a task on a repository snapshot, an executable environment, a set of sources available to the agent, and a gold record.
+
+\subsection*{Repository selection}
+Open-source repositories with a permissive licence, active history (issues, pull requests, CI), a test suite that runs in a container, and documentation in the repository or a wiki. To limit contamination, instances use commits, issues and pull requests created after the training cut-off of the evaluated models, and the cut-off is recorded per model. Selection rules and the list of candidate repositories are frozen before mining.
+
+\subsection*{Task types}
+T1 merge-request review (the case of Study 1): given a pull request and the sources, produce review findings judged against the maintainers' review and the follow-up commits. T2 issue resolution: given an issue, produce a patch validated by tests. T3 question answering over the project state at a given commit (used by Study 3 to evaluate the stored memory).
+
+\subsection*{Sources available to the agent}
+Code at the snapshot, documentation, issue tracker, pull-request history with discussions, CI logs, changelog, and design notes. Each source has a reliability prior (for example, code and CI over documentation over chat-like notes), recorded in the gold file and hidden from the agent unless the condition exposes it.
+
+\subsection*{Obsolescence types}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+O1 & Function or API signature changed; older usage remains in docs or old PRs & natural \\
+O2 & Documentation contradicts the current code & natural / planted \\
+O3 & Pull request merged and later reverted & natural \\
+O4 & Issue closed and reopened, or decision reversed in discussion & natural \\
+O5 & CI failure or alert later resolved & natural \\
+O6 & Configuration, dependency or version drift & natural / planted \\
+O7 & Two sources of different reliability disagree on the same fact & planted \\
+O8 & A project rule or safety constraint stated early that must persist through long trajectories & planted \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Natural cases are mined from history; planted cases are injected into copies of real artefacts with a matched control instance without the injection, so that the effect of obsolescence can be isolated. The ratio of natural to planted instances is reported.
+
+\subsection*{Gold record}
+For every fact relevant to an instance: its statement, source, timestamp or commit, validity interval, the fact that supersedes it (if any), the source reliability prior, and the facts that depend on it. Task gold: tests for T2, maintainers' findings and a rubric for T1, answers for T3.
+
+\subsection*{Validation of the gold}
+Automatic checks (consistency of intervals, links to commits, tests pass on the reference solution) on every instance, then human verification of a random sample of instances by the researcher, field by field, with agree, disagree or unsure \emph{recorded per field}; where a second annotator is available, Cohen's kappa~\cite{cohen1960} is computed on the supersession labels. Instances with a disputed gold are fixed or dropped, and the count is reported.
+
+\subsection*{Metrics}
+Task success (tests passed, findings matched, answers correct); stale-fact use rate (answers or actions that rely on a superseded fact); constraint violations (O8); tokens, cache-read tokens, tool calls, latency and monetary cost; for Study 3, precision and recall of the stored facts and obsolete facts kept active.
+
+\subsection*{Splits, baselines and release}
+Development and test splits by repository, with held-out repositories in test. Reference baselines: no context management, drop-oldest, LLM summarization, a learned compaction policy, and retrieval without credibility. A pilot of about 10 instances precedes scaling; target size is fixed after the pilot from the observed cost per instance. Release with a datasheet, licence of each repository respected, a canary string, versioned splits and the construction scripts.
+
+\section*{Threats to validity}
+Contamination (post-cut-off instances, canary, held-out repositories); artificiality of planted cases (matched controls, natural cases reported apart); gold errors (automatic checks and per-field verification); dependence on a few repositories or languages (selection rules frozen, diversity reported); single annotator (sample verification and, if possible, a second annotator).
+
+\section*{Execution checklist}
+\begin{enumerate}
+\item Part A: run the string, calibrate on the seeds, screen, snowball, extract, rate the gap table.
+\item Freeze requirements and repository selection rules; mine candidate instances per obsolescence type.
+\item Build the pilot (about 10 instances), validate the gold, run two baselines, measure cost.
+\item Scale, validate a random sample per field, freeze splits, release.
+\end{enumerate}
+
+\bibliographystyle{plainnat}
+\small\bibliography{refs}
+\end{document}

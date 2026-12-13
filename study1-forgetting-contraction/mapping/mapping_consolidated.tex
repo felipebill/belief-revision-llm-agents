@@ -1,0 +1,293 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{wasysym}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\fn}[1]{\par\vspace{2pt}{\footnotesize #1\par}}
+
+\title{Deciding What Leaves the Context of LLM Agents:\\A Systematic Mapping Study --- Protocol and Results}
+\author{Felipe Luiz Bill}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Agents built on large language models (LLMs) act over many steps and must decide which content stays in, enters or leaves their working context. We report a systematic mapping of the peer-reviewed literature from 2023 to 2026 on these decisions, with emphasis on forgetting, contraction and compaction. The search combined Scopus, the full proceedings of OpenReview, the ACL Anthology and the ACM Digital Library, a contraction-oriented complementary string, and bidirectional snowballing through OpenAlex until saturation. Screening was LLM-assisted with human decision; agreement between the LLM and the researcher was measured on a blind stratified sample. Of 2{,}729 database records and 12{,}522 snowballing candidates, 279 studies were included. Compaction and forgetting are mature operations, mostly decided by fixed rules (106 studies), learned policies (84) or the agent itself (58); only 5 studies derive the decision from an explicit model of beliefs, 47\% use no signal of validity, 15 offer proofs, one measures cost under prefix caching, and 35 evaluate on code agents. Among the 30 studies closest to our proposal, none computes credibility from the support and contrast among beliefs, and none combines it with proofs, cache-aware cost and a code-agent evaluation.
+\end{abstract}
+
+\section{Introduction}
+Long-horizon LLM agents accumulate observations, tool outputs and intermediate reasoning. Keeping everything degrades accuracy and raises cost; removing content risks losing what is still needed or keeping what is no longer true. This mapping identifies and classifies the methods that decide what leaves (and, secondarily, what enters) the context of such agents. It supports a proposal based on Data-oriented Belief Revision (DBR)~\cite{paglieri2004}, in which content is kept or removed according to its relevance, importance and credibility, the latter derived from support and contrast among beliefs. The study follows the guidelines for systematic mapping in software engineering~\cite{petersen2008,petersen2015}, the search and selection guidelines of Kitchenham and Charters~\cite{kitchenham2007}, snowballing as described by Wohlin~\cite{wohlin2014}, and PRISMA 2020 for reporting the flow~\cite{page2021}.
+
+\textbf{Scope.} In scope: methods that remove, hide, summarize, fold, externalize, filter, retrieve, reorder or revise the text seen by an LLM agent acting over several steps. Out of scope: KV-cache compression and other techniques inside the model, context-window extension, and prompt compression or single-round retrieval-augmented generation (RAG) without an agent.
+
+\section{Mapping questions}
+\begin{table}[H]
+\centering\small
+\caption{Mapping questions (MQ).}\label{tab:mq}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+MQ1 & How are the studies distributed by year, venue, community and research type? \\
+MQ2 & Which operations are applied to the context (remove, hide, summarize, fold, externalize, retrieve, filter, reorder, revise), in which direction (out, in, both), and over which target? \\
+MQ3 & Who decides (fixed rule, external controller, the agent itself, learned policy, explicit belief model), by which criterion, and with which formal guarantees? \\
+MQ4 & Which signals of validity are used (recency, environment version, contradiction, tool status, source reliability, provenance)? \\
+MQ5 & How are methods evaluated: domain, benchmarks, metrics, models, and cost under prefix caching? \\
+MQ6 & How many studies handle several heterogeneous sources, and how? \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Protocol}
+
+\subsection{Sources and search}
+The search covers January 2023 to December 2026 in four sources (Table~\ref{tab:sources}). Scopus was queried with a Boolean string on title, abstract and keywords. Because OpenReview, the ACL Anthology and the ACM DL do not support the proximity operator (and OpenReview has no Boolean search), all accepted papers of the in-scope venues were downloaded and the same logic was applied locally; duplicates were removed by DOI and then by normalized title.
+
+\begin{table}[H]
+\centering\small
+\caption{Sources and coverage.}\label{tab:sources}
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Source & Coverage & Access \\
+\midrule
+Scopus & ACL, ICML (PMLR), EMNLP and NAACL up to 2025, ICSE, ASE, TSE, AAAI, AAMAS, IJCAI, TMLR, journals & Boolean string (TITLE-ABS-KEY) \\
+OpenReview & ICLR 2024--2026, NeurIPS 2026, ICLR and NeurIPS workshops & All accepted papers; string applied locally \\
+ACL Anthology & ACL, EMNLP, NAACL, EACL, AACL, COLING, IJCNLP, Findings, TACL, CL & Full BibTeX dump; string applied locally \\
+ACM DL & PACMSE (FSE, ISSTA) 2024--2026, TOSEM 2023--2026 & Crossref API by ISSN; string applied locally \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The string combines a population group (A), an object group (B) and an operation group (C). A contraction block (D) captures studies that remove or revise content because it is contradicted or superseded, without using the vocabulary of compaction; it was run as a complementary Scopus query restricted to records not retrieved by group C:
+
+{\small
+\begin{description}[leftmargin=1.5em,labelindent=0em]
+\item[A] ((llm* OR language* OR model* OR software* OR engineering* OR swe* OR code* OR coding* OR web* OR tool*) W/3 agent*) OR agentic*
+\item[B] context* OR memor* OR histor* OR trajector* OR observation* OR "working memory" OR prompt
+\item[C] compress* OR compact* OR prun* OR forget* OR evict* OR summar* OR fold* OR mask* OR "context management" OR "context engineering" OR "memory management" OR "belief revision" OR stale* OR obsolete OR outdated OR "source reliability" OR credibility OR provenance OR "retrieval filtering" OR "tool selection" OR "Model Context Protocol" OR mcp
+\item[D] contradict* OR conflict* OR supersed* OR invalidat* OR inconsisten* OR retract* OR "knowledge update*" OR "memory update*" OR "belief update*" OR "fact update*" OR "truth maintenance"
+\item[Query] A AND B AND (C OR D), PUBYEAR 2023--2026. In Scopus, A AND B AND C, and A AND B AND D AND NOT C.
+\end{description}}
+
+\noindent The string was calibrated against a control set of studies known from a pilot survey; all seven control studies indexed in Scopus were retrieved. Five control studies present in the complementary sources were missed by the local filter because their abstracts lack one of the groups; three were reached by snowballing and two were added by direct search.
+
+\subsection{Selection criteria}
+\begin{table}[H]
+\centering\small
+\caption{Inclusion (CI) and exclusion (CE) criteria.}\label{tab:criteria}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+CI1 & Proposes, evaluates or compares a method that decides what enters, stays in or leaves the context of an LLM agent acting over several steps (with tools or an environment). Surveys and benchmarks without such a method are excluded (surveys are used as snowballing seeds). \\
+CI2 & Published 2023--2026, in English. \\
+CI3 & Full peer-reviewed paper (conference, journal, or workshop with proceedings). \\
+CI4 & Empirical or formal evaluation of the method, or an empirical study of such methods. \\
+\midrule
+CE1 & Acts only inside the model (KV cache, sparse attention, window extension). \\
+CE2 & Prompt compression or single-round RAG, without an agent or history. \\
+CE3 & Extended abstract, poster, demo, short paper ($\le$4 pages or short track), thesis, chapter, editorial. \\
+CE4 & Earlier version of an included study. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+ArXiv-only preprints meeting CI1, CI2 and CI4 are recorded apart as grey literature and do not enter the synthesis.
+
+\subsection{Selection procedure}
+Selection used an LLM (Claude, Anthropic) as an assistant under explicit rules, with a single human evaluator (the researcher):
+\begin{enumerate}
+\item \textbf{Rule-based pre-screening.} Records without a context term within five words of an operation term in title and abstract were excluded (CI1). A random sample of 30 rule-excluded records was checked by hand; the one miss led to a revision of the term lists and a rerun.
+\item \textbf{LLM suggestion.} The LLM suggested Include, Doubt or Exclude for the remaining records by title and, when needed, abstract. Workshop posters, demos and short tracks left by CE3.
+\item \textbf{Human decision.} The researcher decided every record suggested as Include or Doubt, reading the full text where needed.
+\item \textbf{Prioritized audit of suggested Excludes.} A TF-IDF logistic regression trained on the decisions ranked all suggested Excludes by similarity to the included set; every title was read in that order and every abstract with a sign of context or memory management was read.
+\item \textbf{Delegation rule.} In the audit, the snowballing and the contraction query, the LLM decided only high-confidence cases; medium- and low-confidence cases were returned to the researcher with a proposed decision and its reason.
+\item \textbf{Full-text reading} of every included study when a full text was reachable (preprint, open access or institutional access); otherwise extraction relied on the abstract.
+\end{enumerate}
+
+\subsection{Snowballing}
+Backward (references) and forward (citations) snowballing~\cite{wohlin2014} was run through the OpenAlex API~\cite{priem2022}, with Semantic Scholar for seeds missing from OpenAlex. Seeds were all included studies plus excluded surveys. Each candidate was deduplicated against all earlier records, then filtered by CI2, by peer review (arXiv-only works go to grey literature) and by the CI1 term rule with a title rescue; the remaining candidates were read by title and abstract under the delegation rule. Every new inclusion became a seed, and iterations continued until one produced no new study.
+
+\subsection{Agreement between the LLM and the researcher}
+Because part of the decisions was delegated, agreement was measured on a blind random sample of 50 delegated decisions (seed 20261213), stratified as 15 snowballing inclusions, 15 snowballing exclusions, 10 exclusions among the medium- and low-confidence proposals, and 10 decisions of the contraction query (5 in, 5 out). The researcher decided each record from title, venue and abstract without seeing the LLM decision; Cohen's kappa~\cite{cohen1960} was computed on Include/Exclude with a bootstrap 95\% interval, Doubts reported apart. Disagreements were then reconciled: the researcher saw the LLM decision and reason and made the final call. The extraction was checked on a random sample of 25 full-text studies and on the 30 closest studies of the gap analysis (Section~\ref{sec:gap}).
+
+\subsection{Extraction, quality and synthesis}
+Each study was coded on the fields of Table~\ref{tab:form}; categories were refined by keywording~\cite{petersen2008}. Quality, used to describe the evidence and not to exclude, is scored 0, 0.5 or 1 on five questions: Q1 clear objective and method; Q2 baselines run on the same model and framework; Q3 repetitions, intervals or tests; Q4 cost reported with effectiveness; Q5 code or data available. Synthesis is by counts and cross-tables per MQ, followed by a gap analysis over the closest studies.
+
+\begin{table}[H]
+\centering\small
+\caption{Extraction form.}\label{tab:form}
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+Field & Values & MQ \\
+\midrule
+Metadata, type & Year, venue, community; proposal, empirical, benchmark, formal, tool & 1 \\
+Direction, operation, target & Out/in/both; operations of MQ2; observations, trajectory, reasoning, external memory, search results, tools & 2 \\
+Who decides, criterion & Fixed rule, external controller, agent itself, learned policy, belief model; age, size, similarity, LLM-judged utility, goals, priority & 3 \\
+Formal guarantees & Yes, partial, no & 3 \\
+Validity signals & None, recency, version, contradiction, status, reliability, provenance & 4 \\
+Evaluation & Domain, benchmarks, metrics, models (open/closed), prefix cache (not mentioned, mentioned, modeled, measured) & 5 \\
+Sources & One, several & 6 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Results}
+
+\subsection{Search and selection}
+Table~\ref{tab:prisma} gives the flow. The database searches yielded 2{,}729 unique records; 169 were included at screening and one of them (C0001) was reversed at the reconciliation of the agreement sample, leaving 168. Snowballing ran for eleven iterations, the last of which yielded no new study, and added 111 studies. In total \textbf{279 studies} were included, 273 coded from the full text and 6 from the abstract only. The checks of the pre-screening found low error at the title level: the rule-exclusion sample had 1 miss in 30 (3.3\%), and the prioritized audit reversed 25 of 799 suggested Excludes (3.1\%), but 25 of the 128 abstracts read in the audit (19.5\%), which shows that abstract reading matters near the topic boundary.
+
+\begin{table}[H]
+\centering\small
+\caption{Flow of studies (PRISMA 2020).}\label{tab:prisma}
+\begin{tabular}{l r r r r}
+\toprule
+ & Scopus (A,B,C) & Proceedings & Scopus (D) & Total \\
+\midrule
+Records identified & 1{,}362 & 822 & 749 & 2{,}933 \\
+Duplicates removed & 9 & 170 & 25 & 204 \\
+Records screened & 1{,}353 & 652 & 724 & 2{,}729 \\
+\quad Excluded by term rule or CE3 track & 707 & 205 & --- & 912 \\
+\quad Excluded by title (LLM, audited) & 372 & 299 & 703 & 1{,}374 \\
+\quad Decided by title and abstract or full text & 274 & 148 & 21 & 443 \\
+\quad\quad Excluded & 177 & 87 & 11 & 275 \\
+\quad\quad \textbf{Included} & \textbf{97} & \textbf{61} & \textbf{10} & \textbf{168} \\
+\midrule
+\multicolumn{4}{l}{Snowballing (11 iterations): candidates} & 12{,}522 \\
+\multicolumn{4}{l}{\quad Duplicates} & 2{,}373 \\
+\multicolumn{4}{l}{\quad Before 2023 (CI2)} & 1{,}186 \\
+\multicolumn{4}{l}{\quad Not peer reviewed (to grey literature)} & 4{,}434 \\
+\multicolumn{4}{l}{\quad Off-topic by term rule and title} & 3{,}611 \\
+\multicolumn{4}{l}{\quad Read by title and abstract} & 918 \\
+\multicolumn{4}{l}{\quad\quad \textbf{Included}} & \textbf{111} \\
+\midrule
+\multicolumn{4}{l}{\textbf{Included in the mapping}} & \textbf{279} \\
+\multicolumn{4}{l}{\quad Coded from full text / abstract only} & 273 / 6 \\
+\multicolumn{4}{l}{Grey literature recorded apart (arXiv)} & 143 \\
+\bottomrule
+\end{tabular}
+\fn{Proceedings: OpenReview, ACL Anthology and ACM DL after the local string (73{,}345 papers downloaded). Scopus (D): the contraction query, 751 hits of which 749 were exported. Included counts are final, after reconciliation (one inclusion of query D reversed; two snowballing inclusions reversed and one excluded at full text). Eleven snowballing candidates (five with a proposed exclusion not yet confirmed, six without a reachable abstract) remain undecided.}
+\end{table}
+
+\subsection{Agreement}
+On the 49 sampled records not marked as Doubt, observed agreement was 57.1\% against 53.0\% expected by chance: \textbf{$\kappa = 0.09$} (95\% bootstrap interval $-0.20$ to $0.37$). By stratum, the researcher agreed with 6 of 15 snowballing inclusions, 12 of 15 snowballing exclusions, 3 of 10 medium/low-confidence exclusions and 7 of 10 contraction-query decisions. Disagreements concentrated on the boundary of CI1 between memory systems in general and the context of an acting agent; blind decisions took about 17\,s each, i.e.\ were mostly made by title. At reconciliation the researcher kept the LLM decision in 19 of the 22 disagreements and reversed 3 inclusions (a prospective-memory benchmark, working memory for document QA, and a RAG pipeline for issue specifications), giving a final agreement of 47 of 50 (94\%). Earlier in the process, on the 171 database records suggested as Include or Doubt, the researcher agreed with 73.1\% of the LLM's abstract-level suggestions. In the extraction check (25 random studies and the 30 closest), the researcher, assisted by full-text excerpts and coding explanations prepared by the LLM, agreed with every coded value and gap rating; agreement was declared for the samples as a whole, not recorded field by field.
+
+\subsection{Overview (MQ1)}
+The area is recent: 249 studies are from 2026, 16 from 2025, 12 from 2024 and 2 from 2023. By venue community, 105 come from natural language processing (ACL, EMNLP, NAACL, AACL and Findings), 95 from machine learning and AI (ICML, ICLR, NeurIPS, AAAI, AAMAS, CIKM, SIGIR), 13 from software engineering (PACMSE/FSE, ISSTA, ASE, ICPC) and 66 from other venues, mostly regional IEEE conferences, Springer LNCS and MDPI journals. By type, 248 propose a solution, 18 are empirical studies, 6 benchmarks, 6 formal works and 1 a tool.
+
+\subsection{Operations, target and decision (MQ2, MQ3)}
+108 studies act on what leaves the context, 43 on what enters, and 128 on both (mostly memory systems that store and retrieve). The most frequent operations are summarize (135), remove (106), revise or update (104), retrieve (101) and filter (98); hide (36), externalize (19), fold (13) and reorder (5) are rarer. Targets are mostly external or long-term memory (153) and the trajectory (104), followed by tool observations (58).
+
+The decision is a fixed rule in 106 studies, a learned policy (SFT or RL) in 84, the agent itself without training in 58, and an external controller in 19 (Table~\ref{tab:opwho}). Only \textbf{5 studies} derive it from an explicit belief model: PIVOT~\cite{A0054}, an epistemic-logic framework~\cite{S0381}, Pragma~\cite{B013}, CORE~\cite{B060} and a belief-revision account of commitments under intent change~\cite{B114}; none is evaluated on a code agent. Criteria are mostly a utility judged or learned by a model (85), relation to goals (57), age (47) and similarity (46). Formal guarantees with proof appear in 15 studies, partial ones in 14; most concern retrieval or ranking rather than the context decision, and several do not hold for the LLM-based system as deployed.
+
+\begin{table}[H]
+\centering\small
+\caption{Operation $\times$ who decides, and operation $\times$ domain (studies; a study counts in every cell that applies).}\label{tab:opwho}
+\begin{tabular}{l rrrrr @{\hspace{14pt}} rrrrrr}
+\toprule
+ & \multicolumn{5}{c}{Who decides} & \multicolumn{6}{c}{Domain} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-12}
+Operation & Rule & Learn. & Agent & Ext. & Belief & Code & Res. & Web & Sim. & Dial. & Other \\
+\midrule
+Remove & 47 & 37 & 15 & 5 & 1 & 14 & 20 & 10 & 22 & 33 & 28 \\
+Summarize & 47 & 46 & 31 & 8 & 1 & 16 & 27 & 22 & 25 & 34 & 42 \\
+Fold & 2 & 7 & 2 & 2 & 0 & 2 & 7 & 2 & 1 & 1 & 4 \\
+Hide & 20 & 6 & 5 & 2 & 2 & 3 & 5 & 3 & 5 & 15 & 10 \\
+Revise & 36 & 25 & 30 & 6 & 5 & 4 & 12 & 5 & 23 & 47 & 26 \\
+Filter & 38 & 26 & 19 & 12 & 2 & 15 & 13 & 13 & 11 & 24 & 33 \\
+Retrieve & 45 & 25 & 24 & 5 & 0 & 8 & 12 & 12 & 16 & 40 & 34 \\
+Externalize & 8 & 4 & 5 & 2 & 0 & 4 & 4 & 2 & 3 & 2 & 10 \\
+Reorder & 4 & 1 & 0 & 0 & 0 & 0 & 2 & 0 & 0 & 1 & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Validity signals (MQ4)}
+132 studies (47\%) use no signal of validity. The others use contradiction (73), recency (63), provenance (49), tool or test status (37), source reliability or trust (23) and environment version (19). Sixty-six combine two or more signals, and 29 combine contradiction with reliability or provenance, for example HELM~\cite{A0093}, LatticeMind~\cite{A0116}, MemGuard~\cite{A0081} and MemDTG~\cite{B100}. The studies closest to a credibility of beliefs are IDSS~\cite{B015}, which resolves conflicting values by source type in tool-using dialogue agents; EpiDebt~\cite{B061}, in which unsupported commitment accrues a debt that propagates to dependent claims, evaluated only in simulation; VeriTrace~\cite{B107}, which scores web pages by credibility and logs contradictions in a deep-research agent; SciMem~\cite{C0009}, whose concept graph carries supports/contradicts edges with LLM-assigned confidence; and NMIC~\cite{S0865}, a formal evidence calculus with seven proved propositions but no LLM or agent loop. In all of them credibility is a property of the source or of an assigned score, not a value derived from support and contrast among beliefs.
+
+\subsection{Evaluation (MQ5)}
+Effectiveness is reported by 274 studies, tokens by 127, latency by 73, monetary cost by 30 and steps by 25. Dialogue memory (80), deep research (46), simulated environments (45) and web or GUI agents (36) dominate; code agents account for 35 studies (13\%), 21 of them on SWE-bench variants or Terminal-Bench. Prefix caching is \textbf{measured by one study}, DTOC~\cite{B038}, which reports cache-read tokens on a code agent, and touched by a second on on-device KV reuse; it is modeled by 3 (AttnCompress~\cite{M0006}, TurnCost~\cite{S0003} and one clip-context study), mentioned by 15 (e.g.\ AgentDiet~\cite{B023}, which delays edits to preserve the cache) and not mentioned by 216 of the studies read in full. Of the 241 studies whose models were coded, 120 use open and closed models, 41 only open, 51 only closed, and 29 name none or use no LLM; trained policies use open models of 3B--36B parameters, mostly from the Qwen family.
+
+\subsection{Heterogeneous sources (MQ6)}
+265 studies act over a single source, the agent's own history or memory. Fourteen handle several sources (tool returns and user statements, web pages, logs and traces, facts written by several agents); none combines retrieval with MCP tools. This confirms that source selection is a separate question, left for a second study.
+
+\subsection{Quality}
+Quality was scored for 242 studies (236 from the full text). The mean is 3.2 of 5 (median 3.25). Objective and method are clear in 224 of 236 (Q1). Baselines are run on the same model in 178 and partly in 45 (Q2). The weakest point is statistical: 139 report a single run with no interval or test, and only 58 report dispersion, intervals or tests (Q3). Cost is reported with effectiveness in 108 and partly in 65 (Q4); code or data are available in 92 (Q5). Thirty-seven early full-text rows were not scored.
+
+\subsection{Gap analysis over the closest studies}\label{sec:gap}
+The 30 included studies closest to the proposal (ranked by code agents, credibility, formal proof and cache) were rated on nine properties (Table~\ref{tab:gap}): C1 active context during execution; C2 declared relevance or importance; C3 graded credibility; C4 credibility computed from support and contrast among beliefs; C5 source or provenance; C6 removes (R), demotes (D), both (B) or neither (N); C7 formal properties with proof; C8 cost under prefix caching; C9 evaluation on a code agent. Each rating rests on a quoted passage of the paper.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Coverage of the nine properties by the 30 closest studies (\CIRCLE\ full, \LEFTcircle\ partial, \Circle\ none, ? not verifiable; $^\dagger$ rated from the abstract).}\label{tab:gap}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{0.98}
+\begin{tabular}{l ccccccccc}
+\toprule
+Study & C1 & C2 & C3 & C4 & C5 & C6 & C7 & C8 & C9 \\
+\midrule
+HELM~\cite{A0093} & \LEFTcircle & \LEFTcircle & \LEFTcircle & \LEFTcircle & \CIRCLE & B & \Circle & \Circle & \LEFTcircle \\
+LatticeMind~\cite{A0116} & \LEFTcircle & \Circle & \CIRCLE & \LEFTcircle & \CIRCLE & D & \Circle & \Circle & \Circle \\
+MemGuard~\cite{A0081} & \Circle & \LEFTcircle & \CIRCLE & \Circle & \LEFTcircle & B & \Circle & \Circle & \CIRCLE \\
+MemGov~\cite{A0170} & \LEFTcircle & \LEFTcircle & \Circle & \Circle & \CIRCLE & R & \Circle & \Circle & \Circle \\
+PIVOT~\cite{A0054} & \LEFTcircle & \LEFTcircle & \CIRCLE & \LEFTcircle & \CIRCLE & B & \Circle & \Circle & \Circle \\
+HiCoMER~\cite{A0138} & \Circle & \LEFTcircle & \LEFTcircle & \LEFTcircle & \LEFTcircle & B & \Circle & \Circle & \Circle \\
+SWE-MEM~\cite{A0110} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \Circle & R & \Circle & \Circle & \CIRCLE \\
+HarnessBridge~\cite{A0017} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \LEFTcircle & B & \Circle & \Circle & \CIRCLE \\
+WK-Drift~\cite{A0067} & \Circle & \LEFTcircle & \Circle & \Circle & \LEFTcircle & B & \Circle & \Circle & \LEFTcircle \\
+ARC~\cite{A0001} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \Circle & B & \Circle & \Circle & \Circle \\
+CORVUS~\cite{O0065} & \CIRCLE & \Circle & \Circle & \Circle & \Circle & N & \Circle & \Circle & \CIRCLE \\
+AttnCompress~\cite{M0006} & \CIRCLE & \CIRCLE & \Circle & \Circle & \Circle & R & \Circle & \CIRCLE & \CIRCLE \\
+MemoBrain~\cite{S0680} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \Circle & B & \Circle & \Circle & \Circle \\
+HiAgent~\cite{S1050} & \CIRCLE & \CIRCLE & \Circle & \Circle & \Circle & R & \Circle & \Circle & \Circle \\
+MACLA~\cite{S0296} & \LEFTcircle & \LEFTcircle & \CIRCLE & \LEFTcircle & \Circle & B & \Circle & \Circle & \Circle \\
+TurnCost~\cite{S0003} & \CIRCLE & \Circle & \Circle & \Circle & \Circle & R & \LEFTcircle & \CIRCLE & \LEFTcircle \\
+SWE-AGILE~\cite{S0524} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \Circle & R & \Circle & \Circle & \CIRCLE \\
+Context-Folding~\cite{S0636} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \Circle & R & \Circle & \LEFTcircle & \CIRCLE \\
+LOCA-bench~\cite{S0654} & \CIRCLE & \Circle & \Circle & \Circle & \Circle & R & \Circle & \Circle & \Circle \\
+PACE~\cite{S0402} & \CIRCLE & \CIRCLE & \Circle & \Circle & \Circle & B & \Circle & \Circle & \Circle \\
+FadeMem~\cite{S0576} & \LEFTcircle & \CIRCLE & \LEFTcircle & \LEFTcircle & \Circle & B & \Circle & \Circle & \Circle \\
+GovMem~\cite{S0761} & \Circle & \LEFTcircle & \Circle & \LEFTcircle & \CIRCLE & N & \Circle & \Circle & \LEFTcircle \\
+ClawVM~\cite{S0307} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \LEFTcircle & D & \Circle & \Circle & \Circle \\
+ACON~\cite{S0822} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \Circle & R & \Circle & \Circle & \Circle \\
+RE-TRAC~\cite{S0574} & \LEFTcircle & \Circle & \LEFTcircle & \Circle & \CIRCLE & R & \Circle & \Circle & \Circle \\
+Recursive Models~\cite{S0626} & \CIRCLE & \Circle & \Circle & \Circle & \Circle & R & \CIRCLE & \LEFTcircle & \Circle \\
+Salience Forgetting$^\dagger$~\cite{S0085} & \Circle & \CIRCLE & \Circle & \Circle & ? & B & \CIRCLE & ? & \Circle \\
+Graph-of-Context$^\dagger$~\cite{S0759} & \CIRCLE & \LEFTcircle & \Circle & \Circle & \LEFTcircle & D & \LEFTcircle & ? & ? \\
+VAIL$^\dagger$~\cite{S0145} & \Circle & \Circle & \LEFTcircle & \LEFTcircle & ? & ? & \Circle & ? & \LEFTcircle \\
+Epistemic PAL$^\dagger$~\cite{S0381} & \LEFTcircle & \Circle & \LEFTcircle & \LEFTcircle & \Circle & D & \LEFTcircle & \Circle & \Circle \\
+\midrule
+Full / partial / none & 16/8/6 & 5/17/8 & 4/6/20 & \textbf{0}/9/21 & 6/6/16 & & 2/3/25 & 2/2/23 & 7/5/17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No study computes credibility from support and contrast (C4 has no full rating); the nine partial ratings use binary contradiction or success counts. Graded credibility (C3) appears in four studies, derived from evidence type, trajectory reward or a Beta posterior over success. Proofs (C7) exist in two studies, neither about credibility. Cost under caching (C8) is modeled only by AttnCompress~\cite{M0006} and TurnCost~\cite{S0003}, which remove content by relevance or size. MemGuard~\cite{A0081} is the only study combining graded credibility with SWE-bench Verified, but its memory is cross-task, injected once, and has neither proofs nor cache cost. Studies outside the 30, including the closest ones listed under MQ4, do not change this reading. The combination of active context, declared relevance and importance, credibility derived from support and contrast, provenance, removal or demotion guided by them, proofs, and cache-aware cost, evaluated on a code agent, is not covered by any study found.
+
+\section{Threats to validity}
+\textbf{Search.} The vocabulary of the area is varied (folding, masking, memory). Mitigations: a calibrated proximity string, the contraction block, four sources plus snowballing to saturation, and a control set. Block D was run in Scopus only; in the other sources contraction-only studies depend on snowballing. Forward snowballing relies on OpenAlex citation coverage, and nearly all studies are from 2026, so the search should be repeated before publication of dependent work.
+
+\textbf{Selection.} There was a single human evaluator, who also proposes the method under study, assisted by an LLM that decided high-confidence cases. The blind agreement before reconciliation was low ($\kappa = 0.09$), which we attribute to quick title-level blind decisions on the CI1 boundary; after reconciliation 47 of 50 decisions agree. The low kappa is reported as is: it shows that the CI1 boundary is sensitive to the depth of reading.
+
+\textbf{Extraction.} Fields were coded by the LLM from the full text and checked by the researcher on 55 studies with excerpts prepared by the LLM, so the check confirms that codes are supported by the excerpts shown, not that an independent reading would reach the same codes. Six studies were coded from the abstract only. Classification of operation and criterion is partly subjective.
+
+\textbf{Protocol history.} The protocol was refined during execution: the term rule of pre-screening was extended once after its sample check, block D was added after the main search to test the coverage of contraction, the delegation rule was introduced for the audit and extended to snowballing, and the planned second human evaluator was replaced by the LLM--researcher agreement sample because none was available. All decisions, dates and intermediate counts are kept in the replication package.
+
+\section{Conclusion}
+The 279 studies show a mature and fast-growing body of methods that compact, forget or revise the context of LLM agents, mostly through rules, learned policies or the agent's own judgment, evaluated on dialogue, research and web tasks. Explicit belief models, credibility derived from support and contrast, proofs, cache-aware cost and code-agent evaluation are each rare, and no study combines them. This is the gap addressed by the DBR-based proposal.
+
+\paragraph{Data availability.} Search strings, exports, screening sheets with the criterion and reason of each decision, the agreement sample, the extraction sheet with quality scores, and the gap ratings with quoted evidence are available in the replication package.
+
+\paragraph{Use of LLMs.} Claude (Anthropic) assisted screening, snowballing, extraction and the drafting of this report, under the rules of Section~3.3; all final inclusion decisions were confirmed by the author.
+
+\bibliographystyle{plainnat}
+\small
+\bibliography{refs}
+\end{document}

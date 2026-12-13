@@ -1,0 +1,167 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+
+\title{Study 2 --- Focus and Selection of What Enters the Context of LLM Agents from Heterogeneous Sources:\\Systematic Mapping Protocol}
+\author{Felipe Luiz Bill}
+\date{Protocol v1.1, December 2026 \todo{freeze date before running}}
+\begin{document}
+\maketitle
+
+\section{Context and objective}
+Study 1 maps how LLM agents decide what \emph{leaves} their context~\cite{study1}. Study 2 maps how they decide what \emph{enters} it when content comes from several heterogeneous sources: retrieval indexes (RAG), tools exposed through the Model Context Protocol (MCP), corporate APIs, issue trackers, logs, documentation and version-control history. Following Data-oriented Belief Revision (DBR)~\cite{paglieri2004}, two operations are distinguished: \textbf{focus}, deciding what to look for and from which source or tool, and \textbf{selection}, deciding which of the retrieved items to trust and admit, by relevance, importance and credibility. The mapping follows the same guidelines as Study 1~\cite{petersen2008,petersen2015,kitchenham2007,wohlin2014,page2021}. Study 1 found 14 of its 279 studies with several sources and none combining retrieval with MCP tools; the RAG literature on source reliability and conflicting evidence was outside its string. This mapping covers that literature.
+
+\textbf{Scope.} In: methods that decide which external content enters the context of an LLM agent, or of a RAG pipeline that handles source credibility, conflict or staleness; tool and source selection and routing. Out: retrievers that only improve similarity ranking without any agent or validity handling; KV-cache and in-model techniques; what leaves the context (Study 1); writing long-term memory (Study 3).
+
+\section{Mapping questions}
+\begin{table}[H]\centering\small
+\caption{Mapping questions.}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+MQ1 & Distribution by year, venue, community and research type. \\
+MQ2 & Which sources are involved (vector index, web, tools/MCP, APIs, databases, logs, VCS history), how many per method, and whether they are heterogeneous? \\
+MQ3 & Which operation is decided: focus (what to fetch, from which source or tool), selection (what to admit among fetched items), or both? Who decides (rule, learned policy, the agent, external controller, belief model)? \\
+MQ4 & Which criteria: relevance, importance, credibility? How is credibility obtained (source prior, cross-source agreement, support and contrast, recency, learned, given)? \\
+MQ5 & How are conflict and staleness handled (ignored, detected, resolved, abstained, exposed to the model)? With which signals (version, timestamp, provenance)? \\
+MQ6 & How are methods evaluated: domain, benchmarks with conflict or staleness, code agents, metrics (effectiveness, tokens, tool calls, latency, cache)? \\
+MQ7 & Which formal guarantees are given? \\
+MQ8 & Is the reliability of tools or sources learned from usage outcomes (bandits, reinforcement learning, success statistics), and with which reward, context features and cold-start strategy? \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Protocol}
+\subsection{Sources and search}\label{sec:search}
+All sources are searched on the \textbf{same date with the full string}: Scopus (Boolean string on TITLE-ABS-KEY); OpenReview (ICLR 2024--2026, NeurIPS 2023--2026, COLM 2024--2026 and workshops), ACL Anthology (all venues 2023--2026) and ACM DL (PACMSE, TOSEM, SIGIR, CIKM, WWW, KDD via Crossref), where all accepted papers are downloaded and the string is applied locally; IEEE Xplore for ICSE, ASE and TSE gaps if Scopus coverage is incomplete. Period 2023--2026, English.
+
+{\small
+\begin{description}[leftmargin=1.5em]
+\item[A (population)] ((llm* OR language* OR model* OR software* OR code* OR coding* OR web* OR tool* OR search* OR research*) W/3 agent*) OR agentic* OR "retrieval-augmented" OR "retrieval augmented" OR RAG OR "tool-augmented" OR "tool use" OR "Model Context Protocol" OR MCP
+\item[B (object)] retriev* OR source* OR tool* OR evidence OR document* OR "knowledge base*" OR context* OR API*
+\item[D (validity)] credib* OR reliab* OR trust* OR provenance OR conflict* OR contradict* OR inconsisten* OR stale* OR outdated OR obsolete OR "knowledge update*" OR "temporal validity" OR misinformation OR poison* OR "noisy retriev*" OR "irrelevant context"
+\item[E (focus)] "tool selection" OR "tool retrieval" OR "tool routing" OR "tool recommendation" OR "source selection" OR "source routing" OR "query routing" OR "heterogeneous source*" OR "multi-source" OR "multiple sources" OR "federated search" OR "adaptive retrieval" OR "when to retrieve" OR "active retrieval" OR (tool* W/3 (bandit* OR "reinforcement learning" OR reliab* OR success*))
+\item[Query] A AND B AND (D OR E), PUBYEAR 2023--2026.
+\end{description}}
+
+\textbf{Calibration.} Before freezing, the string must retrieve at least 90\% of the control set (Table~\ref{tab:control}) that is indexed in each source; misses are analysed and the string revised once, with the change recorded. Expected volume is high (RAG literature); if Scopus returns more than about 4{,}000 records, group B is restricted to title and keywords, and the restriction is recorded.
+
+\begin{table}[H]\centering\small
+\caption{Control set (venue to be confirmed at calibration; preprints only count if a peer-reviewed version exists).}\label{tab:control}
+\begin{tabularx}{\textwidth}{X X}
+\toprule
+Study & Why it is a control \\
+\midrule
+Self-RAG (ICLR 2024) & Learned decision on when to retrieve and which passages to trust \\
+ToolLLM (ICLR 2024); Gorilla & Tool retrieval among thousands of APIs \\
+Knowledge Conflicts for LLMs: a survey (EMNLP 2024) & Seed; taxonomy of context--memory and inter-context conflict \\
+ClashEval & Model preference under conflicting retrieved evidence \\
+RA-RAG; Credibility-aware Generation; MADAM-RAG; EvoTrustRAG & Source reliability and conflicting evidence \\
+Stale-Document Poisoning; When LLMs Lag Behind (evolving APIs) & Staleness of retrieved content, code \\
+IDSS; VeriTrace; Mind2Report; EigentSearch-Q+; Context-RCA (from Study 1) & Several sources with credibility in agents \\
+MemTool; marginal-value pruning of deep-research agents (Study 1) & Selection of what enters from tools or search \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Selection criteria}
+\begin{table}[H]\centering\small
+\caption{Criteria.}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+CI1 & Proposes, evaluates or compares a method that decides which external content enters the context of (a) an LLM agent acting over several steps, or (b) a RAG pipeline that explicitly handles source credibility, conflicting evidence or staleness; or that selects or routes among sources or tools. Surveys and benchmarks without a method are excluded and used as seeds (benchmarks also feed the benchmark mapping). \\
+CI2 & 2023--2026, English. \\
+CI3 & Full peer-reviewed paper. \\
+CI4 & Empirical or formal evaluation, or empirical study of such methods. \\
+\midrule
+CE1 & Acts only inside the model (attention, KV cache, parametric editing). \\
+CE2 & Retrieval that only improves similarity ranking, without an agent and without credibility, conflict or staleness handling. \\
+CE3 & Short paper, poster, demo, extended abstract, thesis, chapter, editorial ($\le$4 pages or short track). \\
+CE4 & Earlier version of an included study. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+ArXiv-only works meeting CI1, CI2 and CI4 are recorded apart as grey literature. The \textbf{Study 1 set} is reused: its 14 multi-source studies and the studies whose direction is ``in'' or ``both'' are screened against CI1 of this study first.
+
+% Shared selection, snowballing and agreement procedure (lessons of Study 1 built in)
+\subsection{Selection procedure}
+Selection uses an LLM (Claude, Anthropic) as assistant under rules fixed before the search, with the researcher as the single human evaluator.
+\begin{enumerate}
+\item \textbf{Merge and deduplicate} all sources in one sheet (DOI, then normalized title), recording source, date and exact string.
+\item \textbf{Term-rule pre-screening} (CI1 terms of Section~\ref{sec:search} within five words). A random sample of 30 rule-excluded records is checked before the rule is applied to the rest; a miss revises the rule \emph{before} screening continues.
+\item \textbf{LLM suggestion} by title and abstract (Include, Doubt, Exclude), each with criterion, confidence (high, medium, low) and one-line reason.
+\item \textbf{Delegation rule.} The LLM decides only high-confidence cases. Every Include and Doubt, and every medium- or low-confidence Exclude, goes to the researcher with the proposal and its reason.
+\item \textbf{Prioritized audit} of the high-confidence Excludes: rank by a TF-IDF classifier trained on the decisions; read every title in that order and every abstract that shows a sign of the topic.
+\item \textbf{Full text} for every inclusion (publisher, open-access location in OpenAlex, arXiv, institutional access); studies without reachable full text are coded from the abstract and flagged.
+\end{enumerate}
+
+\subsection{Snowballing}
+Backward and forward snowballing~\cite{wohlin2014} through the OpenAlex API~\cite{priem2022} (Semantic Scholar for missing seeds), seeded by all inclusions and by the excluded surveys. Each candidate is deduplicated against every earlier record and passes the same rule and delegation as the database records. Each new inclusion is a seed; iterations stop when one yields no new study. The forward search is repeated before any dependent publication.
+
+\subsection{Agreement and verification (planned in advance)}
+\begin{itemize}
+\item \textbf{Blind screening sample.} After screening and snowballing, 50 delegated decisions are drawn with a fixed seed, stratified by source and decision (included, excluded, medium/low-confidence proposals). The researcher decides each from title, venue \emph{and abstract} (the abstract must be read; a minimum of about one minute per record is expected), without seeing the LLM decision. Cohen's kappa~\cite{cohen1960} with a bootstrap 95\% interval is reported, Doubts apart, then disagreements are reconciled with the LLM reason visible. Kappa before and agreement after reconciliation are both reported.
+\item \textbf{Extraction check.} 25 studies drawn among full-text rows, plus every study of the gap table. The researcher marks every field as agree, disagree (with the correct value) or unsure, so agreement is \emph{recorded per field}. Excerpts and explanations may assist, and this is declared.
+\item \textbf{Abstract-level inversion rate} of the LLM suggestions decided by the researcher is reported as an additional measure.
+\end{itemize}
+
+
+\subsection{Extraction form}
+\begin{table}[H]\centering\small
+\caption{Extraction form.}
+\begin{tabularx}{\textwidth}{l X l}
+\toprule
+Field & Values & MQ \\
+\midrule
+Metadata, type & Year, venue, community; proposal, empirical, benchmark, formal & 1 \\
+Sources & Vector index, web, MCP tools, APIs, DB, logs, VCS, docs, issue tracker; count; homogeneous or heterogeneous & 2 \\
+Operation & Focus, selection, both; granularity (source, tool, document, passage, claim) & 3 \\
+Who decides & Rule, learned policy, agent itself, external controller, belief model & 3 \\
+Criteria & Relevance, importance, credibility (and how each is computed) & 4 \\
+Credibility basis & None, source prior, cross-source agreement, support and contrast, recency, learned, given label & 4 \\
+Conflict and staleness & Ignored, detected, resolved (how), abstain, exposed; signals: version, timestamp, provenance & 5 \\
+Evaluation & Domain, benchmarks, conflict/staleness in data (natural, injected, none), metrics, models, prefix cache & 6 \\
+Formal guarantees & Yes, partial, no & 7 \\
+Learned tool/source reliability & None, success statistics, contextual bandit, RL policy; reward; context features; cold start; catalogue size & 8 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Quality: the five questions of Study 1 (clear method; same-model baselines; repetitions or tests; cost with effectiveness; code or data).
+
+\subsection{Gap analysis}
+The 30 studies closest to Study 2 are rated full, partial or none on: G1 heterogeneous sources including tools/MCP and an index; G2 focus decision (what and where to fetch), with tool or source reliability learned from usage outcomes; G3 selection by graded credibility; G4 credibility from support and contrast across sources; G5 provenance kept to the context; G6 staleness or version signal; G7 proofs; G8 cost (tool calls, tokens, cache); G9 evaluation on a code agent. Each rating quotes the passage and section that supports it.
+
+
+\section{Link to the experimental design: learned tool reliability}
+The mapping also informs one condition of the Study 2 experiment, moved here from the Study 3 notes. Choosing which tool or source to query is the focus operation. A contextual bandit that ranks the tools allowed by the tool registry, by agent type and task type, with reward ``called and successfully used'', learns an estimate of the reliability of each tool for each kind of task. We read this estimate as the source-reliability term $\rho$ of the DBR credibility used in Study 1; the reading treats ``tool $f$ serves tasks of type $t$'' as a belief whose credibility comes from its record, which is an extension of DBR (a theory of beliefs, not actions) to be argued in the design. Conditions: (i) all allowed tools exposed; (ii) retrieval over tool descriptions (RAG of tools); (iii) top-$k$ by learned reliability, with description similarity as cold-start prior. Hypotheses:
+\begin{itemize}
+\item \textbf{H7.} With a large catalogue, top-$k$ by learned reliability spends fewer schema tokens per turn than exposing all allowed tools, without loss of task success.
+\item \textbf{H8.} After cold start, learned reliability ranks tools better than retrieval over descriptions (rate of ``used with success'' in the top-$k$; recall of the right tool).
+\end{itemize}
+Catalogue size is varied as a factor, cold and warm phases are reported apart, and the number of human reviews triggered by large weight changes is recorded. Registry, credentials and team scopes are platform engineering, described in the architecture and not claimed as contributions. If the mapping finds methods that already learn tool reliability from usage, they become baselines of condition (iii).
+
+\section{Threats to validity}
+Volume and vocabulary of the RAG literature (mitigated by group D/E structure, calibration and a size rule); single evaluator assisted by an LLM (blind kappa sample, delegation rule, per-field extraction check); overlap with Studies 1 and 3 (operation-based scope, records shared and flagged); fast-moving area with many preprints (grey literature recorded apart, forward search repeated).
+
+\section{Execution checklist}
+\begin{enumerate}
+\item Run the string in Scopus; export CSV (citation, bibliographic, abstract and keywords, references) and record date and count.
+\item Run the local filter on OpenReview, ACL Anthology and ACM DL with groups A, B, D, E (adapt \texttt{busca\_complementar.py}).
+\item Calibrate on Table~\ref{tab:control}; freeze the string and this protocol with the date.
+\item Screening, audit and full text as in Section~3.3; snowballing to saturation.
+\item Blind sample of 50, reconciliation; extraction; extraction check with per-field marks; gap table.
+\end{enumerate}
+
+\bibliographystyle{plainnat}
+\small\bibliography{refs}
+\end{document}
