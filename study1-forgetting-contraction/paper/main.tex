@@ -1,0 +1,110 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+%\usepackage{algorithmic} % algorithmicx later
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+\newcommand{\plan}[1]{\par\noindent\textcolor{blue!55!black}{\small\textit{Planned content: #1}}\par}
+
+\begin{document}
+
+\title{Forgetting and Contraction in the Context of LLM Coding Agents:\\A Data-oriented Belief Revision Approach}
+
+\author{\IEEEauthorblockN{Felipe Luiz Bill}
+\IEEEauthorblockA{\todo{affiliation}\\
+\todo{city, country}\\
+\todo{email}}}
+
+\maketitle
+
+%% ===================================================================
+\begin{abstract}
+Agents built on large language models (LLMs) keep their working knowledge in the context, which grows with every file read, tool output and review comment. Context management in current agents decides what to remove by age, by size, or by a model's judgment of usefulness; it does not distinguish content that is no longer needed from content that is no longer true, and it ignores that removing content can raise cost under prompt caching. A systematic mapping of 279 studies shows that only five derive the decision from an explicit model of beliefs, that none computes the credibility of content from the support and contrast it receives, and that only one measures cost under prefix caching. We model the context of a coding agent as a belief network in the Data-oriented Belief Revision (DBR) paradigm, with context blocks as beliefs and the issue and reviewer requirements as goals. Two operations follow: \emph{forgetting}, which removes blocks that are irrelevant to the goals in force, protected by their importance, and \emph{contraction}, which removes blocks contradicted by more credible evidence. We prove termination, preservation of protected and goal-serving blocks, budget compliance and the precedence of current over stale evidence, and derive a cost model for removals under prompt caching. We evaluate both operations on a code agent, on a subset of SWE-bench Verified and on merge-request tasks with revoked requirements and concurrent commits, against full history, drop-oldest, summarization and learned compaction, with repeated runs on the same model. \todo{Main results: token reduction, accuracy relative to full history and to baselines, effect of contraction on tasks with obsolete content, cost under caching.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+LLM agents, context management, belief revision, forgetting, contraction, prompt caching, software engineering agents
+\end{IEEEkeywords}
+
+%% ===================================================================
+\section{Introduction}\label{sec:intro}
+
+An agent built on a large language model (LLM) keeps what it knows about the task in its \emph{context}, the sequence of messages sent to the model at each step. In a software engineering task the context grows with every file read, search result, test output, edit, reviewer comment and intermediate conclusion. Since the whole context is processed again at every step, the cost of a step grows with its size, and the context window bounds how much the agent can keep. Long contexts also degrade accuracy: models are distracted by irrelevant content~\cite{shi2023distracted} and use information in the middle of long inputs poorly~\cite{liu2024lost}.
+
+Part of the content also stops being \emph{true} while it is still in the context: a file read before the agent edited it, a test result from before a fix, a requirement the reviewer has since withdrawn, a commit pushed by a colleague during the task. Such content is not merely useless. It leads the agent to act on a state of the repository or of the requirements that no longer exists.
+
+The strategies built into agent harnesses decide what leaves the context without regard to what the content is for. Removing the oldest tool outputs keeps recent content whatever its use, and summarization compresses everything with the same instruction; simple masking of observations already matches LLM summarization in efficiency~\cite{lindenbauer2025complexity}. Recent methods remove content judged useless for the task~\cite{xiao2026agentdiet,zhang2026memact}, learn compaction guidelines~\cite{kang2026acon}, or detect content made stale by the agent's own edits~\cite{zheng2026corvus,liu2026concord}; one combines rules for staleness with a model's judgment for usefulness~\cite{yu2026statetape}. Removal also has a price of its own: under prompt caching, removing content invalidates the cached prefix and can raise monetary cost even as it lowers the number of tokens~\cite{yang2026contextprice,vallecillos2026hidden}.
+
+To position this work we ran a systematic mapping of the peer-reviewed literature from 2023 to 2026 on how LLM agents decide what leaves their context~\cite{bill2026mapping}. Of the 279 included studies, the decision is a fixed rule in 106, a learned policy in 84 and the agent's own judgment in 58; only five derive it from an explicit model of beliefs~\cite{A0054,S0381,B013,B060,B114}, and none of these is evaluated on a code agent. Almost half of the studies (47\%) use no signal of the validity of content. Among the 30 studies closest to our proposal, several handle contradiction or source reliability~\cite{A0093,A0116,A0081}, but none computes the credibility of a piece of content from the support and the contrast it receives from other content; only two model cost under prefix caching~\cite{M0006,S0003} and one measures it~\cite{B038}. Code agents account for only 35 of the 279 studies, and 139 of the 236 studies read in full report a single run without dispersion or tests.
+
+The Data-oriented Belief Revision (DBR) paradigm of Paglieri~\cite{paglieri2004revising,paglieri2004unified} offers the distinction that these methods lack. In DBR, beliefs are connected to each other by support and contrast and to the goals they serve, and two different operations remove them for two different reasons: \emph{forgetting} removes data that are \emph{irrelevant} to the agent's goals, and \emph{contraction} removes data that are no longer \emph{credible} given contrasting evidence. A third property, \emph{importance}, measures how many other beliefs depend on a belief and protects it from removal. We treat the context of an LLM coding agent as the belief set of a DBR agent: each block of the context is a belief, the issue and the reviewer's requirements are goals with values, and the repository acts as secondary memory, since anything removed from the context can be perceived again.
+
+This paper makes the following contributions:
+\begin{itemize}
+\item A model of the context of an LLM agent as a DBR data network, with a run-time procedure that extracts beliefs, goals, and support, contrast and union relations from context blocks (Section~\ref{sec:model}).
+\item Forgetting and contraction operations over context blocks under a token budget, with relevance, importance and credibility computed on the network, and proofs of termination, preservation of protected and goal-serving blocks, budget compliance and precedence of current over stale evidence (Section~\ref{sec:model}).
+\item An analytical model of the cost of removals under prompt caching, which predicts when removing content lowers or raises the cost of a task (Section~\ref{sec:model}).
+\item An evaluation on a code agent, on issue resolution and on multi-round merge-request review with revoked requirements and concurrent commits, against full history, drop-oldest, summarization and learned compaction, on the same model and with repeated runs (Sections~\ref{sec:method} and~\ref{sec:results}).
+\end{itemize}
+
+Section~\ref{sec:objectives} states the research question, objectives and hypotheses. Section~\ref{sec:related} discusses related work, Section~\ref{sec:model} presents the model and the operations, Section~\ref{sec:method} the materials and method, Section~\ref{sec:results} the results, Section~\ref{sec:discussion} the discussion and threats to validity, and Section~\ref{sec:conclusion} concludes.
+
+%% ===================================================================
+\section{Research Question and Objectives}\label{sec:objectives}
+
+We ask: \emph{how can the DBR properties of relevance, importance and credibility decide which blocks leave the context of an LLM coding agent, and how do the resulting forgetting and contraction operations affect token usage, monetary cost under prompt caching, and task accuracy?}
+
+The \textbf{general objective} is to formalize forgetting and contraction of the context of LLM agents on the basis of DBR, to prove their basic properties, and to evaluate their effect on tokens, cost and accuracy against established context management strategies. The specific objectives are:
+\begin{enumerate}
+\item[\textbf{SO1}] Model the context as a DBR data network, in which context blocks are beliefs, the issue and the reviewer requirements are goals, and beliefs are linked by support, contrast and union; and extract this network from the context at run time.
+\item[\textbf{SO2}] Define relevance, importance and credibility over the network, with relevance in two variants: \emph{uniform}, every goal with the same value, and \emph{weighted}, goal values taken from the priority the reviewer assigns at run time.
+\item[\textbf{SO3}] Formalize forgetting (removal of irrelevant beliefs, protected by importance) and contraction (removal of beliefs contrasted by more credible evidence) as keep-or-remove decisions over context blocks under a token budget, and prove termination, preservation of protected and goal-serving blocks, budget compliance, and precedence of current over stale evidence.
+\item[\textbf{SO4}] Build the evaluation suite: a subset of SWE-bench Verified~\cite{jimenez2024swebench,openai2024swebenchverified} and merge-request tasks on real repositories with several review rounds, revoked requirements, concurrent commits and planted obsolete content, with a gold record of which facts were superseded.
+\item[\textbf{SO5}] Compare the operations with full history, drop-oldest, summarization and learned compaction on the same model, with repeated runs, in tokens, monetary cost and accuracy.
+\item[\textbf{SO6}] Derive an analytical model of the cost of removals under prompt caching and test its predictions, together with the mechanism of the operations, in a controlled injection experiment.
+\end{enumerate}
+
+The hypotheses refer to the experimental conditions of Section~\ref{sec:method}: full history (C1), drop-oldest (C2), summarization (C3), forgetting with uniform relevance (C4a), forgetting with weighted relevance (C4b), and weighted forgetting with contraction (C5); C2 to C5 run under the same budget.
+\begin{itemize}
+\item[\textbf{H1}] Forgetting reduces token usage relative to full history with accuracy within a pre-specified non-inferiority margin (C4a vs.\ C1).
+\item[\textbf{H2}] At equal budget, forgetting is more accurate than drop-oldest and summarization (C4a vs.\ C2, C3).
+\item[\textbf{H3}] Weighted relevance is more accurate than uniform relevance when the task carries requirements of different priority (C4b vs.\ C4a).
+\item[\textbf{H4}] Contraction improves accuracy over forgetting alone, mainly on tasks in which the repository or the requirements change during the task (C5 vs.\ C4b).
+\end{itemize}
+The formal properties are proved, not tested; the cost model and the injection experiment are secondary analyses outside the family of primary tests.
+
+\textbf{Scope.} The study addresses only what \emph{leaves} the context. What enters it is held fixed: in every condition the agent acquires information through the same agentic search tools (shell search and file reads), without retrieval-augmented generation. Selecting what enters the context, which corresponds to the DBR operations of focus and selection, is the subject of a subsequent study. Likeability, the fourth DBR property, is not used as a criterion, since it would bias the agent toward evidence that favors a preferred outcome.
+
+%% ===================================================================
+\section{Related Work}\label{sec:related}
+\plan{about 1 page. (a) Context compaction and forgetting in agents, grouped by who decides: rules, learned policies, the agent itself (Complexity Trap, ACON, MemAct, AgentDiet, Context-Folding, HiAgent, SWE-MEM, CORVUS). (b) Contradiction, staleness and source reliability in agent memory (HELM, LatticeMind, MemGuard, PIVOT, MemGov, GovMem, NMIC, EpiDebt, MemDTG, VeriTrace). (c) Belief models in agents (PIVOT, epistemic public announcement, Pragma, CORE, commitment hierarchies under intent revision). (d) Cost under prompt caching (AttnCompress, TurnCost, DTOC, Context Has a Price). (e) Belief revision foundations: AGM, DBR, forgetting as weakening (Beierle). Close with the gap table of the mapping in compressed form (one row per group, nine properties) and the statement of the uncovered combination.}
+
+%% ===================================================================
+\section{Model and Operations}\label{sec:model}
+\plan{about 2 pages, condensed from formal.tex and the network part of methods.tex. Beliefs, goals and relations; extraction at run time; relevance (Eq.), importance (Eq.), credibility $c(\beta)=\rho(\beta)\,S/(S+K)$ with discount of older contrasting evidence; forgetting (threshold and budget steps, Alg.~1); contraction (Alg.~2); propositions with proof sketches (full proofs in the supplementary material); cost model under prompt caching.}
+
+%% ===================================================================
+\section{Materials and Method}\label{sec:method}
+\plan{about 2 pages, from methods.tex. Agent and harness; model(s), open and closed; task suites (SWE-bench Verified subset; merge-request suite with obsolescence types and gold supersession record); conditions C1--C5 plus learned compaction baseline; budgets; metrics (accuracy, input tokens, cache-read tokens, monetary cost, stale-fact use, constraint violations); runs per task and statistical tests (Wilcoxon, Holm, bootstrap intervals, non-inferiority margin for H1); parameter tuning on a held-out split; injection experiment.}
+
+%% ===================================================================
+\section{Results}\label{sec:results}
+\plan{after the experiments: H1--H4, cost model predictions versus measured cost, injection experiment.}
+
+%% ===================================================================
+\section{Discussion and Threats to Validity}\label{sec:discussion}
+\plan{interpretation; when contraction matters; cost trade-off under caching; threats: extraction errors of the belief network, single model family, benchmark construction, tuning leakage, generality beyond code.}
+
+%% ===================================================================
+\section{Conclusion}\label{sec:conclusion}
+\plan{summary of findings and next steps (focus and selection of what enters the context; consolidation of knowledge after the task).}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
