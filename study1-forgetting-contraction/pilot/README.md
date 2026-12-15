@@ -150,7 +150,7 @@ with paired C5-vs-policy tests for every budget.
   need, and C5 is at most a few points ahead.
 - **25% and 37.5%:** C5 leads the best budgeted baseline by 4.5–14 pp with every model.
 - **50%:** C5 leads with 4 of 5 models; llama3.2:3b ties (−1.1 pp, CI includes 0).
-- **75%:** curves converge. C5 leads by 0.7–2.6 pp with three models and 6.9 pp with
+- **75%:** curves converge. C5 leads by 0.7–2.6 pp with three models and 7.1 pp with
   qwen3.5:2b; with llama3.2:3b the supersession filter is ahead by 6.7 pp (significant).
 - **C5 saturates near 37.5%:** above that it keeps about the same context, so extra
   budget does not raise its accuracy while it helps the policies that keep more.
