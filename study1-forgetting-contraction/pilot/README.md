@@ -138,6 +138,28 @@ latest version. It writes `results/llm_raw_<model>_<budget>.csv` and
 `results/llm_summary_<model>_<budget>.md`, including the agreement between LLM
 correctness and the no-LLM proxy.
 
+### Accuracy by budget (5 budgets × 5 models, 20 episodes each)
+
+![by budget](results/fig_llm_by_budget.png)
+
+Budgets of 15%, 25% (tight), 37.5%, 50% (moderate) and 75% of the median peak context
+of full history; numbers in `results/llm_comparison.md` (section "Accuracy by budget"),
+with paired C5-vs-policy tests for every budget.
+
+- **15%:** every policy collapses (43–62%); the context cannot hold what the questions
+  need, and C5 is at most a few points ahead.
+- **25% and 37.5%:** C5 leads the best budgeted baseline by 4.5–14 pp with every model.
+- **50%:** C5 leads with 4 of 5 models; llama3.2:3b ties (−1.1 pp, CI includes 0).
+- **75%:** curves converge. C5 leads by 0.7–2.6 pp with three models and 6.9 pp with
+  qwen3.5:2b; with llama3.2:3b the supersession filter is ahead by 6.7 pp (significant).
+- **C5 saturates near 37.5%:** above that it keeps about the same context, so extra
+  budget does not raise its accuracy while it helps the policies that keep more.
+- **Against full history:** C5 is above it from 25–37.5% upward for qwen3.5:2b,
+  granite4.2:8b and llama3.1:8b, ties with qwen3.5:4b at 50–75%, and stays below it at
+  every budget with llama3.2:3b.
+- Full history varied by up to 0.6 pp between identical runs (GPU non-determinism in
+  Ollama, even at temperature 0 with a fixed seed).
+
 ### Results across local models (Ollama, RTX 4060 Ti 8 GB, 20 test episodes each)
 
 Full tables: `results/llm_comparison.md` (and `.csv`); figures: `results/fig_llm_all_policies.png`
@@ -159,8 +181,9 @@ Under the tight budget C5 is 10–14 pp above the best baseline with every model
 moderate budget it is the best policy for 3 of 4 models (tie with drop-oldest for
 llama3.2:3b). Its prompt is 29% (moderate) and 21% (tight) of full history. The 8B models
 ran with Ollama's KV cache quantized to q8_0 (flash attention on) to fit in 8 GB of VRAM.
-granite4.2:8b and deepseek-r1:8b were planned but could not be downloaded (repeated
-network failures on the Ollama file server); they can be added later with `llm_eval.py`.
+granite4.2:8b was added later (it runs 11% on CPU at num_ctx 16384). deepseek-r1:8b was
+dropped as not viable: it kept reasoning or looping and timed out without answering, with
+or without thinking enabled.
 
 ### Results with Llama 3.2 3B (Ollama, GPU, 20 test episodes, exact extraction)
 
