@@ -4,6 +4,7 @@ Reads every results/llm_raw_<model>_<budget>.csv written by llm_eval.py and writ
   results/llm_comparison.md    accuracy tables (policy x model, per budget) and C5 vs. baselines
   results/llm_comparison.csv   the same numbers in long format
   results/fig_llm_models.png   C5, best baseline and full history per model, with 95% CIs
+  results/fig_llm_all_policies.png  every policy with 95% CI, one panel per model and budget
   results/fig_llm_heatmap.png  accuracy of every policy x model, per budget
 Run it again whenever a new model finishes.
 """
@@ -126,7 +127,37 @@ def main():
     fig.tight_layout(rect=(0, 0.03, 1, 0.95))
     fig.savefig(OUT / "fig_llm_models.png", dpi=200)
 
-    # Figure 2: heatmap policy x model --------------------------------------------------
+    # Figure 2: every policy, one panel per model and budget ----------------------------
+    ncol = len(models)
+    fig, axes = plt.subplots(2, ncol, figsize=(2.3 * ncol + 2.4, 6.2), sharey=True, squeeze=False)
+    ys = list(range(len(ORDER)))[::-1]
+    for i, b in enumerate(BUDGETS):
+        for j, m in enumerate(models):
+            ax = axes[i, j]
+            if (m, b) not in data:
+                ax.set_visible(False)
+                continue
+            for y, p in zip(ys, ORDER):
+                s = S[(m, b, p)]
+                c = BLUE if p == "dbr" else (TEXT if p == "full" else GRAY)
+                ax.plot([s["lo"], s["hi"]], [y, y], color=c, lw=2, solid_capstyle="round", alpha=0.8)
+                ax.plot(s["acc"], y, "o", ms=6, color=c, mec="white", mew=1.2)
+                ax.text(s["acc"], y + 0.3, f"{s['acc']:.0f}", ha="center", fontsize=7, color=MUTED)
+            ax.set_xlim(20, 103)
+            ax.grid(axis="x", color="#eeeeee", lw=0.8)
+            ax.set_axisbelow(True)
+            ax.tick_params(axis="y", length=0)
+            if i == 0:
+                ax.set_title(m, fontsize=9, color=TEXT)
+            if j == 0:
+                ax.set_yticks(ys, [LABEL[p] for p in ORDER])
+                ax.set_ylabel(f"{b} budget", color=MUTED)
+    fig.suptitle("LLM stage: accuracy (%) of every policy per model, mean and 95% bootstrap CI "
+                 "(blue: DBR C5; black: full history)", x=0.01, ha="left", fontsize=10, color=TEXT)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(OUT / "fig_llm_all_policies.png", dpi=200)
+
+    # Figure 3: heatmap policy x model --------------------------------------------------
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.2))
     for ax, b in zip(axes, BUDGETS):
         ms = [m for m in models if (m, b) in data]
