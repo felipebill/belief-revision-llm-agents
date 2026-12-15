@@ -18,6 +18,8 @@ force, the K = 5 most recent blocks).
 | Forgetting, weighted (C4b) | Algorithm 1, weighted relevance |
 | DBR (C5) | Algorithm 2 (contraction by credibility), then Algorithm 1 |
 
+The full method (data generation, algorithms, measurement) is in [METHODS.md](METHODS.md).
+
 Relevance, importance and credibility follow Equations (relevance), (importance) and
 (credibility) of the method, computed over the beliefs in the current context. Each block
 carries one belief.
