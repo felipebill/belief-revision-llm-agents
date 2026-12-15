@@ -4,40 +4,42 @@ Accuracy (%) of the model's answers about the current value of each goal file, f
 
 ## Moderate budget
 
-| Policy | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` |
-|---|---|---|---|
-| Full history (C1) | 81.7 [74, 89] | **87.6 [83, 92]** | 98.2 [95, 100] |
-| Random | 72.7 [66, 79] | 78.0 [71, 85] | 84.0 [77, 90] |
-| Drop oldest (C2) | 82.1 [76, 88] | 86.3 [80, 92] | 88.8 [84, 94] |
-| Supersession filter + drop oldest | 85.9 [81, 91] | 84.2 [78, 90] | 90.1 [86, 95] |
-| Time decay | 83.4 [75, 91] | 81.5 [76, 87] | 90.1 [86, 94] |
-| Forgetting, uniform (C4a) | 77.9 [71, 85] | 76.8 [69, 84] | 90.9 [85, 96] |
-| Forgetting, weighted (C4b) | 75.4 [66, 85] | 77.1 [70, 84] | 94.5 [90, 98] |
-| DBR: forgetting + contraction (C5) | **93.8 [88, 98]** | 85.2 [78, 92] | **98.5 [96, 100]** |
+| Policy | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` | `llama3.1:8b` |
+|---|---|---|---|---|
+| Full history (C1) | 81.7 [74, 89] | **87.6 [83, 92]** | 98.2 [95, 100] | 92.0 [88, 96] |
+| Random | 72.7 [66, 79] | 78.0 [71, 85] | 84.0 [77, 90] | 82.3 [77, 88] |
+| Drop oldest (C2) | 82.1 [76, 88] | 86.3 [80, 92] | 88.8 [84, 94] | 88.0 [83, 93] |
+| Supersession filter + drop oldest | 85.9 [81, 91] | 84.2 [78, 90] | 90.1 [86, 95] | 90.9 [87, 95] |
+| Time decay | 83.4 [75, 91] | 81.5 [76, 87] | 90.1 [86, 94] | 89.3 [84, 94] |
+| Forgetting, uniform (C4a) | 77.9 [71, 85] | 76.8 [69, 84] | 90.9 [85, 96] | 92.6 [88, 97] |
+| Forgetting, weighted (C4b) | 75.4 [66, 85] | 77.1 [70, 84] | 94.5 [90, 98] | 92.4 [87, 97] |
+| DBR: forgetting + contraction (C5) | **93.8 [88, 98]** | 85.2 [78, 92] | **98.5 [96, 100]** | **97.0 [94, 99]** |
 
 | Model | C5 | Best baseline (same budget) | Full history | C5 − best baseline (pp) | C5 prompt / full prompt |
 |---|---|---|---|---|---|
 | `qwen3.5:2b` | 93.8 [88, 98] | Supersession filter + drop oldest: 85.9 | 81.7 | +7.9 | 0.29 |
 | `llama3.2:3b` | 85.2 [78, 92] | Drop oldest (C2): 86.3 | 87.6 | -1.1 | 0.29 |
 | `qwen3.5:4b` | 98.5 [96, 100] | Forgetting, weighted (C4b): 94.5 | 98.2 | +4.0 | 0.29 |
+| `llama3.1:8b` | 97.0 [94, 99] | Forgetting, uniform (C4a): 92.6 | 92.0 | +4.4 | 0.29 |
 
 ## Tight budget
 
-| Policy | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` |
-|---|---|---|---|
-| Full history (C1) | 81.7 [74, 89] | **87.6 [83, 92]** | **98.2 [95, 100]** |
-| Random | 56.5 [48, 66] | 53.3 [43, 63] | 61.5 [53, 70] |
-| Drop oldest (C2) | 64.9 [55, 74] | 62.2 [56, 69] | 67.5 [60, 75] |
-| Supersession filter + drop oldest | 71.1 [63, 79] | 68.4 [61, 75] | 73.8 [65, 82] |
-| Time decay | 63.2 [54, 72] | 56.1 [49, 63] | 66.4 [59, 74] |
-| Forgetting, uniform (C4a) | 70.3 [60, 79] | 67.8 [61, 75] | 75.4 [68, 83] |
-| Forgetting, weighted (C4b) | 66.2 [57, 75] | 57.2 [49, 65] | 79.9 [71, 88] |
-| DBR: forgetting + contraction (C5) | **85.3 [73, 94]** | 79.8 [72, 87] | 90.6 [85, 96] |
+| Policy | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` | `llama3.1:8b` |
+|---|---|---|---|---|
+| Full history (C1) | 81.7 [74, 89] | **87.6 [83, 92]** | **98.2 [95, 100]** | **92.0 [88, 96]** |
+| Random | 56.5 [48, 66] | 53.3 [43, 63] | 61.5 [53, 70] | 59.5 [51, 69] |
+| Drop oldest (C2) | 64.9 [55, 74] | 62.2 [56, 69] | 67.5 [60, 75] | 69.2 [63, 75] |
+| Supersession filter + drop oldest | 71.1 [63, 79] | 68.4 [61, 75] | 73.8 [65, 82] | 74.1 [68, 80] |
+| Time decay | 63.2 [54, 72] | 56.1 [49, 63] | 66.4 [59, 74] | 67.7 [60, 76] |
+| Forgetting, uniform (C4a) | 70.3 [60, 79] | 67.8 [61, 75] | 75.4 [68, 83] | 78.0 [72, 84] |
+| Forgetting, weighted (C4b) | 66.2 [57, 75] | 57.2 [49, 65] | 79.9 [71, 88] | 76.7 [68, 85] |
+| DBR: forgetting + contraction (C5) | **85.3 [73, 94]** | 79.8 [72, 87] | 90.6 [85, 96] | 88.6 [82, 94] |
 
 | Model | C5 | Best baseline (same budget) | Full history | C5 − best baseline (pp) | C5 prompt / full prompt |
 |---|---|---|---|---|---|
 | `qwen3.5:2b` | 85.3 [73, 94] | Supersession filter + drop oldest: 71.1 | 81.7 | +14.2 | 0.21 |
 | `llama3.2:3b` | 79.8 [72, 87] | Supersession filter + drop oldest: 68.4 | 87.6 | +11.5 | 0.21 |
 | `qwen3.5:4b` | 90.6 [85, 96] | Forgetting, weighted (C4b): 79.9 | 98.2 | +10.7 | 0.21 |
+| `llama3.1:8b` | 88.6 [82, 94] | Forgetting, uniform (C4a): 78.0 | 92.0 | +10.7 | 0.21 |
 
-Episodes per model and budget: `qwen3.5:2b` 20, `llama3.2:3b` 20, `qwen3.5:4b` 20.
+Episodes per model and budget: `qwen3.5:2b` 20, `llama3.2:3b` 20, `qwen3.5:4b` 20, `llama3.1:8b` 20.
