@@ -34,7 +34,7 @@ def size_of(model):  # parameter count in billions, for ordering
 def load():
     data = defaultdict(list)  # (model, budget) -> rows
     for f in sorted(OUT.glob("llm_raw_*.csv")):
-        rows = list(csv.DictReader(open(f, newline="")))
+        rows = list(csv.DictReader(open(f, newline="", encoding="utf-8")))
         if rows:
             data[(rows[0]["model"], rows[0]["budget"])] += rows
     return data
@@ -54,7 +54,7 @@ def main():
     models = sorted({m for m, _ in data}, key=lambda m: (size_of(m), m))
     S = {(m, b, p): stats(data[(m, b)], p) for (m, b) in data for p in ORDER}
 
-    with open(OUT / "llm_comparison.csv", "w", newline="") as fh:
+    with open(OUT / "llm_comparison.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["model", "budget", "policy", "accuracy", "ci_lo", "ci_hi", "episodes", "mean_prompt_chars"])
         for (m, b, p), s in S.items():
@@ -90,7 +90,7 @@ def main():
         L.append("")
     L += ["Episodes per model and budget: " + ", ".join(
         f"`{m}` {S[(m, b, 'dbr')]['episodes']}" for m in models for b in BUDGETS[:1] if (m, b) in data) + "."]
-    (OUT / "llm_comparison.md").write_text("\n".join(L) + "\n")
+    (OUT / "llm_comparison.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
     plt.rcParams.update({"font.size": 9, "axes.edgecolor": "#cccccc", "axes.spines.top": False,
                          "axes.spines.right": False, "xtick.color": TEXT, "ytick.color": MUTED})
