@@ -88,6 +88,32 @@ def main():
             L.append(f"| `{m}` | {c5['acc']:.1f} [{c5['lo']:.0f}, {c5['hi']:.0f}] | {LABEL[bb]}: {sb['acc']:.1f} | "
                      f"{fh_['acc']:.1f} | {c5['acc'] - sb['acc']:+.1f} | {c5['prompt'] / fh_['prompt']:.2f} |")
         L.append("")
+    # paired comparison: C5 minus each policy, same episodes and questions
+    L += ["## Paired difference, C5 minus each policy (pp)", "",
+          "Episode-level accuracy difference on the same episodes and questions; mean and 95% paired "
+          "bootstrap CI. A CI that excludes 0 means the difference is unlikely to be chance.", ""]
+    for b in BUDGETS:
+        ms = [m for m in models if (m, b) in data]
+        if not ms:
+            continue
+        L += [f"### {b.capitalize()} budget", "",
+              "| vs. | " + " | ".join(f"`{m}`" for m in ms) + " |", "|---|" + "---|" * len(ms)]
+        for p in ORDER:
+            if p == "dbr":
+                continue
+            cells = []
+            for m in ms:
+                rows = data[(m, b)]
+                seeds = sorted({r["seed"] for r in rows})
+                def ep(pol, s):
+                    return np.mean([int(r["correct"]) for r in rows if r["policy"] == pol and r["seed"] == s])
+                d = [ep("dbr", s) - ep(p, s) for s in seeds]
+                mm, lo, hi = boot_ci(d)
+                star = "*" if lo > 0 or hi < 0 else ""
+                cells.append(f"{100 * mm:+.1f} [{100 * lo:+.0f}, {100 * hi:+.0f}]{star}")
+            L.append(f"| {LABEL[p]} | " + " | ".join(cells) + " |")
+        L.append("")
+    L += ["\\* CI excludes 0.", ""]
     L += ["Episodes per model and budget: " + ", ".join(
         f"`{m}` {S[(m, b, 'dbr')]['episodes']}" for m in models for b in BUDGETS[:1] if (m, b) in data) + "."]
     (OUT / "llm_comparison.md").write_text("\n".join(L) + "\n", encoding="utf-8")
