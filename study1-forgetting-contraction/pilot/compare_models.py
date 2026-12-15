@@ -6,6 +6,8 @@ Reads every results/llm_raw_<model>_<budget>.csv written by llm_eval.py and writ
   results/fig_llm_models.png   C5, best baseline and full history per model, with 95% CIs
   results/fig_llm_all_policies.png  every policy with 95% CI, one panel per model and budget
   results/fig_llm_heatmap.png  accuracy of every policy x model, per budget
+  results/fig_llm_by_budget.png  accuracy by budget (one line per policy, one panel per model),
+                                 when more budgets than tight/moderate were run
 Run it again whenever a new model finishes.
 """
 import csv
@@ -24,6 +26,13 @@ OUT = Path(__file__).parent / "results"
 BLUE, ORANGE, GRAY, TEXT, MUTED = "#257de0", "#f47230", "#7a7a7a", "#191919", "#666666"
 BUDGETS = ["moderate", "tight"]
 BASELINES = [p for p in ORDER if p not in ("full", "dbr")]
+
+
+FRAC = {"tight": 0.25, "moderate": 0.5}
+
+
+def frac_of(budget):  # budget name -> fraction of the median peak context
+    return FRAC.get(budget) or float(budget.replace("frac", ""))
 
 
 def size_of(model):  # parameter count in billions, for ordering
@@ -53,6 +62,7 @@ def main():
     data = load()
     models = sorted({m for m, _ in data}, key=lambda m: (size_of(m), m))
     S = {(m, b, p): stats(data[(m, b)], p) for (m, b) in data for p in ORDER}
+    all_budgets = sorted({b for _, b in data}, key=frac_of)
 
     with open(OUT / "llm_comparison.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
@@ -202,7 +212,57 @@ def main():
         ax.tick_params(length=0)
     fig.tight_layout()
     fig.savefig(OUT / "fig_llm_heatmap.png", dpi=200)
-    print("models:", models)
+    # Accuracy by budget -------------------------------------------------------------
+    if len(all_budgets) > 2:
+        T = ["", "## Accuracy by budget", "",
+             "Budget as a fraction of the median peak context of full history (25% = tight, 50% = moderate). "
+             "Full history has no budget and is the same in every column.", ""]
+        for m in models:
+            bs = [b for b in all_budgets if (m, b) in data]
+            T += [f"### `{m}`", "", "| Policy | " + " | ".join(f"{100 * frac_of(b):g}%" for b in bs) + " |",
+                  "|---|" + "---|" * len(bs)]
+            for p in ORDER:
+                T.append(f"| {LABEL[p]} | " + " | ".join(f"{S[(m, b, p)]['acc']:.1f}" for b in bs) + " |")
+            T.append("")
+        with open(OUT / "llm_comparison.md", "a", encoding="utf-8") as fh:
+            fh.write("\n".join(T) + "\n")
+
+        COLORS = {"random": "#b5b5b5", "oldest": "#f47230", "supersede": "#00b894", "decay": "#f2a600",
+                  "uniform": "#6a4ce2", "weighted": "#ee7fac", "dbr": BLUE}
+        n = len(models)
+        fig, axes = plt.subplots(1, n, figsize=(3.1 * n, 3.9), sharey=True, squeeze=False)
+        for ax, m in zip(axes[0], models):
+            bs = [b for b in all_budgets if (m, b) in data]
+            xs = [100 * frac_of(b) for b in bs]
+            full = np.mean([S[(m, b, "full")]["acc"] for b in bs])
+            ax.axhline(full, color=TEXT, lw=1.2, ls="--")
+            for p in ORDER:
+                if p == "full":
+                    continue
+                ys = [S[(m, b, p)]["acc"] for b in bs]
+                if p == "dbr":
+                    lo = [S[(m, b, p)]["lo"] for b in bs]
+                    hi = [S[(m, b, p)]["hi"] for b in bs]
+                    ax.fill_between(xs, lo, hi, color=BLUE, alpha=0.12, lw=0)
+                ax.plot(xs, ys, color=COLORS[p], lw=2.6 if p == "dbr" else 1.4, marker="o",
+                        ms=5 if p == "dbr" else 3.5, mec="white", mew=1, zorder=3 if p == "dbr" else 2)
+            ax.set_title(m, fontsize=9, color=TEXT)
+            allx = [100 * frac_of(b) for b in all_budgets]
+            ax.set_xticks(allx, [f"{x:g}" for x in allx], fontsize=7.5)
+            ax.set_xlim(min(allx) - 5, max(allx) + 5)
+            ax.set_xlabel("budget (% of median peak)", fontsize=8)
+            ax.grid(color="#eeeeee", lw=0.8)
+            ax.set_axisbelow(True)
+        axes[0][0].set_ylabel("accuracy (%)")
+        handles = [plt.Line2D([], [], color=COLORS[p], lw=2.6 if p == "dbr" else 1.4, marker="o", ms=4)
+                   for p in ORDER if p != "full"] + [plt.Line2D([], [], color=TEXT, lw=1.2, ls="--")]
+        labels = [LABEL[p] for p in ORDER if p != "full"] + [LABEL["full"] + " (no budget)"]
+        fig.legend(handles, labels, loc="lower center", ncol=4, frameon=False, fontsize=8)
+        fig.suptitle("LLM stage: accuracy by context budget, per model (shaded: 95% CI of DBR C5)",
+                     x=0.01, ha="left", fontsize=10, color=TEXT)
+        fig.tight_layout(rect=(0, 0.13, 1, 0.94))
+        fig.savefig(OUT / "fig_llm_by_budget.png", dpi=200)
+    print("models:", models, "budgets:", all_budgets)
 
 
 if __name__ == "__main__":

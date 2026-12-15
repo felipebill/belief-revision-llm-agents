@@ -87,7 +87,8 @@ def main():
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama")
     ap.add_argument("--url", default="http://localhost:11434")
     ap.add_argument("--episodes", type=int, default=20)
-    ap.add_argument("--budget", choices=["moderate", "tight"], default="moderate")
+    ap.add_argument("--budget", default="moderate",
+                    help="'moderate' (50%% of the median peak), 'tight' (25%%), or a fraction such as 0.15")
     ap.add_argument("--noise", type=float, default=0.0)
     ap.add_argument("--num-ctx", type=int, default=16384)
     ap.add_argument("--think", action="store_true",
@@ -97,7 +98,13 @@ def main():
     a = ap.parse_args()
 
     cfg = json.loads((OUT / "params.json").read_text())
-    B, params = cfg["budgets"][a.budget], cfg["params"]
+    params = cfg["params"]
+    if a.budget in cfg["budgets"]:
+        B = cfg["budgets"][a.budget]
+    else:  # a fraction of the median peak context of full history
+        frac = float(a.budget)
+        B = frac * cfg["median_peak"]
+        a.budget = f"frac{frac:g}"
     seeds = cfg["test_seeds"][: a.episodes]
     tag = re.sub(r"[^A-Za-z0-9]+", "-", a.model).strip("-")
     rows = []
@@ -125,7 +132,7 @@ def main():
         print(f"episode {s} done ({time.time() - t0:.0f}s)", flush=True)
 
     raw_path = OUT / f"llm_raw_{tag}_{a.budget}.csv"
-    with open(raw_path, "w", newline="") as fh:
+    with open(raw_path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
@@ -144,7 +151,7 @@ def main():
                      f"{100 * px:.1f} | {ch:.0f} |")
     agree = np.mean([r["correct"] == r["proxy_answerable"] for r in rows])
     lines.append(f"\nAgreement between LLM correctness and the no-LLM proxy: {100 * agree:.1f}% of questions.")
-    (OUT / f"llm_summary_{tag}_{a.budget}.md").write_text("\n".join(lines) + "\n")
+    (OUT / f"llm_summary_{tag}_{a.budget}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
 
