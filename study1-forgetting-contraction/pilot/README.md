@@ -138,6 +138,40 @@ latest version. It writes `results/llm_raw_<model>_<budget>.csv` and
 `results/llm_summary_<model>_<budget>.md`, including the agreement between LLM
 correctness and the no-LLM proxy.
 
+### Results with Llama 3.2 3B (Ollama, GPU, 20 test episodes, exact extraction)
+
+Accuracy (%) with 95% bootstrap CI over episodes; prompt size in characters. Full
+tables: `results/llm_summary_llama3-2-3b_*.md`; one row per question in `results/llm_raw_*.csv`.
+
+| Policy | Moderate: accuracy | Moderate: prompt | Tight: accuracy | Tight: prompt |
+|---|---|---|---|---|
+| Full history (C1) | 87.6 [82.1, 92.3] | 25,350 | 87.6 [82.1, 92.3] | 25,350 |
+| Random | 78.0 [71.0, 84.7] | 11,543 | 53.3 [42.7, 63.1] | 5,851 |
+| Drop oldest (C2) | 86.3 [79.8, 92.2] | 11,894 | 62.2 [55.8, 68.6] | 5,727 |
+| Supersession filter + drop oldest | 84.2 [77.8, 90.3] | 11,814 | 68.4 [61.1, 75.4] | 5,785 |
+| Time decay | 81.5 [76.2, 87.1] | 11,508 | 56.1 [49.2, 63.5] | 5,809 |
+| Forgetting, uniform (C4a) | 76.8 [68.7, 84.1] | 10,601 | 67.8 [61.2, 74.2] | 5,442 |
+| Forgetting, weighted (C4b) | 77.1 [70.4, 84.2] | 10,315 | 57.2 [49.9, 64.8] | 5,469 |
+| **DBR (C5)** | **85.2 [78.1, 91.7]** | **7,445** | **79.8 [72.5, 87.0]** | 5,320 |
+
+- **Tight budget:** C5 is ahead of every policy with the same budget (79.8% against
+  53–68%; its CI does not overlap those of random, drop-oldest, time decay or C4b) and
+  close to full history with a prompt almost 5 times smaller.
+- **Moderate budget:** C5 ties with full history, drop-oldest and the supersession
+  filter, with the smallest prompt (about 60% of the others).
+- **Stale content barely misleads this model.** Breaking the questions down by what the
+  context holds, accuracy is 88% with only the current observation and 85% with the
+  current observation plus a stale version (moderate; 84% and 81% under the tight
+  budget). Llama 3.2 3B usually picks the most recent entry, so the no-LLM proxy, which
+  counts any stale version as a conflict, is too strict (agreement with the LLM: 61% and
+  68% of questions). The LLM-stage advantage of C5 comes mainly from **keeping the
+  current evidence under a tight budget** (removing stale versions frees room for it),
+  not from avoiding confusion. Questions answered correctly without any observation of
+  the file in the context (40% moderate, 28% tight) are answered from model notes that
+  repeat the current value, which the proxy does not count as evidence.
+- The setting is easy for recency (values are explicit, contexts are short); longer
+  contexts, implicit staleness or smaller budgets could change the second point.
+
 The pipeline was tested end to end against a mock server that always takes the most
 recent value it reads; that reader scored 100% on full history, which shows that the
 LLM stage, unlike the proxy, can reward keeping stale content when the model handles
