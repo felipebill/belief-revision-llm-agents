@@ -75,3 +75,73 @@ Episode-level accuracy difference on the same episodes and questions; mean and 9
 \* CI excludes 0.
 
 Episodes per model and budget: `qwen3.5:2b` 20, `llama3.2:3b` 20, `qwen3.5:4b` 20, `granite4.2:8b` 20, `llama3.1:8b` 20.
+
+## Accuracy by budget
+
+Budget as a fraction of the median peak context of full history (25% = tight, 50% = moderate). Full history has no budget and is the same in every column.
+
+### `qwen3.5:2b`
+
+| Policy | 15% | 25% | 37.5% | 50% | 75% |
+|---|---|---|---|---|---|
+| Full history (C1) | 81.7 | 81.7 | 81.1 | 81.7 | 81.1 |
+| Random | 52.3 | 56.5 | 72.1 | 72.7 | 75.7 |
+| Drop oldest (C2) | 47.0 | 64.9 | 78.9 | 82.1 | 85.3 |
+| Supersession filter + drop oldest | 43.4 | 71.1 | 83.7 | 85.9 | 86.7 |
+| Time decay | 42.9 | 63.2 | 78.0 | 83.4 | 80.2 |
+| Forgetting, uniform (C4a) | 50.4 | 70.3 | 76.9 | 77.9 | 77.1 |
+| Forgetting, weighted (C4b) | 44.9 | 66.2 | 77.3 | 75.4 | 77.1 |
+| DBR: forgetting + contraction (C5) | 52.9 | 85.3 | 93.2 | 93.8 | 93.8 |
+
+### `llama3.2:3b`
+
+| Policy | 25% | 50% |
+|---|---|---|
+| Full history (C1) | 87.6 | 87.6 |
+| Random | 53.3 | 78.0 |
+| Drop oldest (C2) | 62.2 | 86.3 |
+| Supersession filter + drop oldest | 68.4 | 84.2 |
+| Time decay | 56.1 | 81.5 |
+| Forgetting, uniform (C4a) | 67.8 | 76.8 |
+| Forgetting, weighted (C4b) | 57.2 | 77.1 |
+| DBR: forgetting + contraction (C5) | 79.8 | 85.2 |
+
+### `qwen3.5:4b`
+
+| Policy | 25% | 50% |
+|---|---|---|
+| Full history (C1) | 98.2 | 98.2 |
+| Random | 61.5 | 84.0 |
+| Drop oldest (C2) | 67.5 | 88.8 |
+| Supersession filter + drop oldest | 73.8 | 90.1 |
+| Time decay | 66.4 | 90.1 |
+| Forgetting, uniform (C4a) | 75.4 | 90.9 |
+| Forgetting, weighted (C4b) | 79.9 | 94.5 |
+| DBR: forgetting + contraction (C5) | 90.6 | 98.5 |
+
+### `granite4.2:8b`
+
+| Policy | 25% | 50% |
+|---|---|---|
+| Full history (C1) | 83.8 | 83.8 |
+| Random | 53.4 | 65.3 |
+| Drop oldest (C2) | 61.9 | 73.1 |
+| Supersession filter + drop oldest | 65.1 | 80.0 |
+| Time decay | 56.8 | 70.5 |
+| Forgetting, uniform (C4a) | 72.5 | 84.9 |
+| Forgetting, weighted (C4b) | 65.7 | 83.8 |
+| DBR: forgetting + contraction (C5) | 86.1 | 90.4 |
+
+### `llama3.1:8b`
+
+| Policy | 25% | 50% |
+|---|---|---|
+| Full history (C1) | 92.0 | 92.0 |
+| Random | 59.5 | 82.3 |
+| Drop oldest (C2) | 69.2 | 88.0 |
+| Supersession filter + drop oldest | 74.1 | 90.9 |
+| Time decay | 67.7 | 89.3 |
+| Forgetting, uniform (C4a) | 78.0 | 92.6 |
+| Forgetting, weighted (C4b) | 76.7 | 92.4 |
+| DBR: forgetting + contraction (C5) | 88.6 | 97.0 |
+
