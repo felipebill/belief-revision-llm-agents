@@ -50,15 +50,15 @@ Episode-level accuracy difference on the same episodes and questions; mean and 9
 
 ### Budget 15% (frac0.15)
 
-| vs. | `qwen3.5:2b` | `llama3.2:3b` |
-|---|---|---|
-| Full history (C1) | -28.8 [-45, -14]* | -32.5 [-45, -20]* |
-| Random | +0.6 [-13, +12] | +6.4 [-1, +13] |
-| Drop oldest (C2) | +5.9 [-10, +20] | +7.7 [-0, +15] |
-| Supersession filter + drop oldest | +9.5 [+2, +18]* | +8.4 [+1, +15]* |
-| Time decay | +10.0 [+1, +18]* | +12.3 [+5, +20]* |
-| Forgetting, uniform (C4a) | +2.5 [-13, +17] | +10.7 [+4, +17]* |
-| Forgetting, weighted (C4b) | +8.0 [-1, +19] | +8.2 [+1, +16]* |
+| vs. | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` |
+|---|---|---|---|
+| Full history (C1) | -28.8 [-45, -14]* | -32.5 [-45, -20]* | -36.5 [-45, -28]* |
+| Random | +0.6 [-13, +12] | +6.4 [-1, +13] | +9.0 [+1, +17]* |
+| Drop oldest (C2) | +5.9 [-10, +20] | +7.7 [-0, +15] | +8.8 [+1, +17]* |
+| Supersession filter + drop oldest | +9.5 [+2, +18]* | +8.4 [+1, +15]* | +9.4 [+2, +17]* |
+| Time decay | +10.0 [+1, +18]* | +12.3 [+5, +20]* | +13.5 [+5, +22]* |
+| Forgetting, uniform (C4a) | +2.5 [-13, +17] | +10.7 [+4, +17]* | +4.6 [-2, +11] |
+| Forgetting, weighted (C4b) | +8.0 [-1, +19] | +8.2 [+1, +16]* | +4.3 [-2, +12] |
 
 ### Budget 25% (tight)
 
@@ -74,15 +74,15 @@ Episode-level accuracy difference on the same episodes and questions; mean and 9
 
 ### Budget 37.5% (frac0.375)
 
-| vs. | `qwen3.5:2b` | `llama3.2:3b` |
-|---|---|---|
-| Full history (C1) | +12.2 [+3, +21]* | -2.8 [-11, +5] |
-| Random | +21.2 [+14, +28]* | +17.1 [+10, +23]* |
-| Drop oldest (C2) | +14.4 [+8, +20]* | +7.2 [+1, +13]* |
-| Supersession filter + drop oldest | +9.6 [+2, +16]* | +9.5 [+0, +18]* |
-| Time decay | +15.3 [+8, +22]* | +10.6 [+2, +19]* |
-| Forgetting, uniform (C4a) | +16.4 [+5, +25]* | +9.4 [-1, +20] |
-| Forgetting, weighted (C4b) | +15.9 [+8, +24]* | +8.4 [+4, +13]* |
+| vs. | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` |
+|---|---|---|---|
+| Full history (C1) | +12.2 [+3, +21]* | -2.8 [-11, +5] | -2.3 [-6, +1] |
+| Random | +21.2 [+14, +28]* | +17.1 [+10, +23]* | +17.4 [+10, +24]* |
+| Drop oldest (C2) | +14.4 [+8, +20]* | +7.2 [+1, +13]* | +13.7 [+10, +17]* |
+| Supersession filter + drop oldest | +9.6 [+2, +16]* | +9.5 [+0, +18]* | +11.7 [+6, +17]* |
+| Time decay | +15.3 [+8, +22]* | +10.6 [+2, +19]* | +15.3 [+10, +21]* |
+| Forgetting, uniform (C4a) | +16.4 [+5, +25]* | +9.4 [-1, +20] | +10.0 [+2, +19]* |
+| Forgetting, weighted (C4b) | +15.9 [+8, +24]* | +8.4 [+4, +13]* | +4.5 [-0, +10] |
 
 ### Budget 50% (moderate)
 
@@ -98,15 +98,15 @@ Episode-level accuracy difference on the same episodes and questions; mean and 9
 
 ### Budget 75% (frac0.75)
 
-| vs. | `qwen3.5:2b` | `llama3.2:3b` |
-|---|---|---|
-| Full history (C1) | +12.8 [+4, +21]* | -2.5 [-10, +5] |
-| Random | +18.1 [+9, +27]* | +9.0 [-0, +17] |
-| Drop oldest (C2) | +8.5 [-0, +17] | +3.3 [-6, +13] |
-| Supersession filter + drop oldest | +7.1 [+1, +14]* | -6.8 [-13, -1]* |
-| Time decay | +13.6 [+4, +22]* | +4.1 [-4, +12] |
-| Forgetting, uniform (C4a) | +16.7 [+6, +27]* | +2.8 [-5, +10] |
-| Forgetting, weighted (C4b) | +16.7 [+6, +27]* | +2.5 [-6, +10] |
+| vs. | `qwen3.5:2b` | `llama3.2:3b` | `qwen3.5:4b` |
+|---|---|---|---|
+| Full history (C1) | +12.8 [+4, +21]* | -2.5 [-10, +5] | +0.4 [-3, +4] |
+| Random | +18.1 [+9, +27]* | +9.0 [-0, +17] | +9.3 [+3, +15]* |
+| Drop oldest (C2) | +8.5 [-0, +17] | +3.3 [-6, +13] | +6.6 [+1, +13]* |
+| Supersession filter + drop oldest | +7.1 [+1, +14]* | -6.8 [-13, -1]* | +0.7 [-1, +3] |
+| Time decay | +13.6 [+4, +22]* | +4.1 [-4, +12] | +5.5 [+2, +10]* |
+| Forgetting, uniform (C4a) | +16.7 [+6, +27]* | +2.8 [-5, +10] | +3.3 [-1, +7] |
+| Forgetting, weighted (C4b) | +16.7 [+6, +27]* | +2.5 [-6, +10] | +3.3 [-1, +7] |
 
 \* CI excludes 0.
 
@@ -144,16 +144,16 @@ Budget as a fraction of the median peak context of full history (25% = tight, 50
 
 ### `qwen3.5:4b`
 
-| Policy | 25% | 50% |
-|---|---|---|
-| Full history (C1) | 98.2 | 98.2 |
-| Random | 61.5 | 84.0 |
-| Drop oldest (C2) | 67.5 | 88.8 |
-| Supersession filter + drop oldest | 73.8 | 90.1 |
-| Time decay | 66.4 | 90.1 |
-| Forgetting, uniform (C4a) | 75.4 | 90.9 |
-| Forgetting, weighted (C4b) | 79.9 | 94.5 |
-| DBR: forgetting + contraction (C5) | 90.6 | 98.5 |
+| Policy | 15% | 25% | 37.5% | 50% | 75% |
+|---|---|---|---|---|---|
+| Full history (C1) | 98.2 | 98.2 | 98.2 | 98.2 | 98.2 |
+| Random | 52.6 | 61.5 | 78.4 | 84.0 | 89.3 |
+| Drop oldest (C2) | 52.8 | 67.5 | 82.1 | 88.8 | 92.0 |
+| Supersession filter + drop oldest | 52.2 | 73.8 | 84.1 | 90.1 | 97.8 |
+| Time decay | 48.1 | 66.4 | 80.5 | 90.1 | 93.0 |
+| Forgetting, uniform (C4a) | 57.0 | 75.4 | 85.8 | 90.9 | 95.3 |
+| Forgetting, weighted (C4b) | 57.3 | 79.9 | 91.3 | 94.5 | 95.3 |
+| DBR: forgetting + contraction (C5) | 61.6 | 90.6 | 95.8 | 98.5 | 98.5 |
 
 ### `granite4.2:8b`
 
