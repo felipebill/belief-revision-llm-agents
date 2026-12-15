@@ -57,6 +57,8 @@ def boot_ci(x, seed=0):
 def load():
     df = pd.concat([pd.read_csv(f, encoding="utf-8", dtype={"budget": str})
                     for f in sorted(OUT.glob("llm_raw_*.csv"))], ignore_index=True)
+    # pandas reads the outcome label "null" as NaN; restore it so null answers are counted
+    df["outcome"] = df["outcome"].fillna("null")
     return df
 
 
