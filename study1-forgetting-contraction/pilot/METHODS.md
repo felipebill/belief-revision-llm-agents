@@ -228,7 +228,14 @@ history fits in about 7k tokens (about 25k characters) while relative block size
   percentile method, resampling seed 0), on episode-level means.
 - Paired comparisons (C5 minus each policy) on the same episodes and questions: bootstrap
   of the per-episode differences. A difference is called significant when its 95% CI
-  excludes 0. No correction for multiple comparisons was applied.
+  excludes 0 (`compare_models.py`, uncorrected).
+- Inferential analysis (`stats_analysis.py`, output `results/stats_analysis.md`,
+  `stats_comparisons.csv`, `stats_pooled.csv`): for each of the 175 comparisons (5 models ×
+  5 budgets × 7 policies vs. C5), paired Wilcoxon signed-rank (primary), paired t-test
+  (robustness) and paired bootstrap p-value on the 20 episode differences, each family
+  Holm-corrected; effect sizes in pp and Cohen's d_z. Pooled per budget: logistic GEE on
+  every answer, policy (reference C5) and model as fixed effects, exchangeable correlation
+  clustered by (model, episode), robust SEs, Holm over budgets × policies.
 
 ## 8. Reproducing
 
@@ -242,6 +249,7 @@ for b in 0.15 tight 0.375 moderate 0.75; do
   python llm_eval.py --model qwen3.5:2b --episodes 20 --budget $b
 done
 python compare_models.py         # results/llm_comparison.*, fig_llm_*.png
+python stats_analysis.py         # results/stats_analysis.md, stats_*.csv
 ```
 
 ## 9. Output files
@@ -264,4 +272,5 @@ python compare_models.py         # results/llm_comparison.*, fig_llm_*.png
 - One task type and one question type (current value lookup); no question requires
   history, so no policy is penalized for removing old versions.
 - Scripted agent: no behavioral feedback from what a policy removes.
-- One belief per block; small tuning grids; no multiple-comparison correction.
+- One belief per block; small tuning grids; 20 episodes per cell, so per-cell tests are
+  underpowered after correction for 175 comparisons (the pooled analysis is the main test).
