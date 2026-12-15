@@ -38,9 +38,9 @@ SYSTEM = ("You are a coding agent. The context below is your working memory: fil
           "order (later entries are more recent). Answer only from the context.")
 
 
-def ask(api: str, url: str, model: str, prompt: str, num_ctx: int) -> str:
+def ask(api: str, url: str, model: str, prompt: str, num_ctx: int, think: bool = False) -> str:
     if api == "ollama":
-        body = {"model": model, "stream": False, "format": "json",
+        body = {"model": model, "stream": False, "format": "json", "think": think,
                 "options": {"temperature": 0, "seed": 0, "num_ctx": num_ctx},
                 "messages": [{"role": "system", "content": SYSTEM},
                              {"role": "user", "content": prompt}]}
@@ -90,6 +90,8 @@ def main():
     ap.add_argument("--budget", choices=["moderate", "tight"], default="moderate")
     ap.add_argument("--noise", type=float, default=0.0)
     ap.add_argument("--num-ctx", type=int, default=16384)
+    ap.add_argument("--think", action="store_true",
+                    help="let reasoning models think before answering (Ollama 'think'); off by default")
     ap.add_argument("--dry-run", action="store_true",
                     help="print one prompt and its size, without calling a model")
     a = ap.parse_args()
@@ -112,7 +114,7 @@ def main():
             if a.dry_run:
                 print(prompt[:3000], "\n...\n", f"[{len(prompt)} chars, ~{len(prompt) // 4} tokens]")
                 return
-            ans = parse(ask(a.api, a.url, a.model, prompt, a.num_ctx), len(qs))
+            ans = parse(ask(a.api, a.url, a.model, prompt, a.num_ctx, a.think), len(qs))
             cset = set(ctx)
             for (g, f, key, stale), q, y, yhat in zip(items, qs, truth, ans):
                 rows.append({"model": a.model, "budget": a.budget, "noise": a.noise, "seed": s,
