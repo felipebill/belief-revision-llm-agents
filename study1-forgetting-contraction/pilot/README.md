@@ -138,6 +138,30 @@ latest version. It writes `results/llm_raw_<model>_<budget>.csv` and
 `results/llm_summary_<model>_<budget>.md`, including the agreement between LLM
 correctness and the no-LLM proxy.
 
+### Results across local models (Ollama, RTX 4060 Ti 8 GB, 20 test episodes each)
+
+Full tables: `results/llm_comparison.md` (and `.csv`); figures: `results/fig_llm_all_policies.png`
+(every policy), `results/fig_llm_models.png` (C5 vs. best baseline vs. full history),
+`results/fig_llm_heatmap.png`. Rebuild with `python compare_models.py`.
+
+| Model | Budget | C5 | Best baseline | Full history | C5 − best baseline (pp) |
+|---|---|---|---|---|---|
+| qwen3.5:2b | moderate | 93.8 [88, 98] | Supersession filter 85.9 | 81.7 | +7.9 |
+| qwen3.5:2b | tight | 85.3 [73, 94] | Supersession filter 71.1 | 81.7 | +14.2 |
+| llama3.2:3b | moderate | 85.2 [78, 92] | Drop oldest 86.3 | 87.6 | −1.1 |
+| llama3.2:3b | tight | 79.8 [72, 87] | Supersession filter 68.4 | 87.6 | +11.5 |
+| qwen3.5:4b | moderate | 98.5 [96, 100] | C4b 94.5 | 98.2 | +4.0 |
+| qwen3.5:4b | tight | 90.6 [85, 96] | C4b 79.9 | 98.2 | +10.7 |
+| llama3.1:8b | moderate | 97.0 [94, 99] | C4a 92.6 | 92.0 | +4.4 |
+| llama3.1:8b | tight | 88.6 [82, 94] | C4a 78.0 | 92.0 | +10.7 |
+
+Under the tight budget C5 is 10–14 pp above the best baseline with every model; under the
+moderate budget it is the best policy for 3 of 4 models (tie with drop-oldest for
+llama3.2:3b). Its prompt is 29% (moderate) and 21% (tight) of full history. The 8B models
+ran with Ollama's KV cache quantized to q8_0 (flash attention on) to fit in 8 GB of VRAM.
+granite4.2:8b and deepseek-r1:8b were planned but could not be downloaded (repeated
+network failures on the Ollama file server); they can be added later with `llm_eval.py`.
+
 ### Results with Llama 3.2 3B (Ollama, GPU, 20 test episodes, exact extraction)
 
 Accuracy (%) with 95% bootstrap CI over episodes; prompt size in characters. Full
