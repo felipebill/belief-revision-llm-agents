@@ -102,11 +102,11 @@ def main():
     L += ["## Paired difference, C5 minus each policy (pp)", "",
           "Episode-level accuracy difference on the same episodes and questions; mean and 95% paired "
           "bootstrap CI. A CI that excludes 0 means the difference is unlikely to be chance.", ""]
-    for b in BUDGETS:
+    for b in all_budgets:
         ms = [m for m in models if (m, b) in data]
         if not ms:
             continue
-        L += [f"### {b.capitalize()} budget", "",
+        L += [f"### Budget {100 * frac_of(b):g}% ({b})", "",
               "| vs. | " + " | ".join(f"`{m}`" for m in ms) + " |", "|---|" + "---|" * len(ms)]
         for p in ORDER:
             if p == "dbr":
