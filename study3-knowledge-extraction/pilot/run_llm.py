@@ -22,6 +22,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -40,16 +41,55 @@ SYSTEM_QA = ("You are a coding agent starting a new session on a software projec
              "wrong and may disagree. Answer only from the memory.")
 
 
-def ask(api, url, model, system, prompt, num_ctx, think=False) -> str:
+MAX_TOKENS = {"extract": 3000, "qa": 400}  # cap on generated tokens: small models can loop without end
+
+
+def ask(api, url, model, system, prompt, num_ctx, think=False, max_tokens=None) -> str:
+    """One model call. A server error or timeout returns "" (scored as a failed extraction or
+    a null answer) instead of aborting the run."""
+    for attempt in range(SERVER_RETRIES + 1):
+        try:
+            return _ask(api, url, model, system, prompt, num_ctx, think, max_tokens)
+        except urllib.error.HTTPError as e:      # the server answered with an error: a model failure
+            print(f"  model call failed: {e!r}", flush=True)
+            return ""
+        except (urllib.error.URLError, ConnectionError) as e:   # the server is down: wait, never score it
+            print(f"  server unreachable ({e!r}); attempt {attempt + 1}/{SERVER_RETRIES}", flush=True)
+            if attempt == 0 and api == "ollama":
+                _start_ollama()
+            time.sleep(30)
+        except (TimeoutError, OSError, KeyError, ValueError) as e:
+            print(f"  model call failed: {e!r}", flush=True)
+            return ""
+    sys.exit("server unreachable for too long; aborting this model so no failed calls are scored")
+
+
+SERVER_RETRIES = 20   # 20 x 30 s = 10 min
+
+
+def _start_ollama():
+    import subprocess
+    try:
+        subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
+                         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        print("  started `ollama serve`", flush=True)
+    except OSError as e:
+        print(f"  could not start ollama: {e!r}", flush=True)
+
+
+def _ask(api, url, model, system, prompt, num_ctx, think=False, max_tokens=None) -> str:
     if api == "ollama":
         body = {"model": model, "stream": False, "format": "json", "think": think,
-                "options": {"temperature": 0, "seed": 0, "num_ctx": num_ctx},
+                "options": {"temperature": 0, "seed": 0, "num_ctx": num_ctx,
+                            **({"num_predict": max_tokens} if max_tokens else {})},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
         req = urllib.request.Request(url.rstrip("/") + "/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=900) as r:
             return json.loads(r.read())["message"]["content"]
     body = {"model": model, "temperature": 0, "seed": 0,
+            **({"max_tokens": max_tokens} if max_tokens else {}),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
     req = urllib.request.Request(url.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
@@ -158,11 +198,12 @@ def main():
         for k, rep in enumerate(ep.reports):
             for kind, prompt, store in (("free", FREE_PROMPT % rep, free_ans), ("onto", ONTO_PROMPT % rep, onto_ans)):
                 t1 = time.time()
-                ans = ask(a.api, a.url, a.model, SYSTEM_EXTRACT, prompt, a.num_ctx)
+                ans = ask(a.api, a.url, a.model, SYSTEM_EXTRACT, prompt, a.num_ctx, max_tokens=MAX_TOKENS["extract"])
                 calls += 1
                 store.append(ans)
                 ext_rows.append({"model": a.model, "seed": s, "session": k + 1, "kind": kind,
-                                 "seconds": round(time.time() - t1, 1), "answer_chars": len(ans)})
+                                 "seconds": round(time.time() - t1, 1), "answer_chars": len(ans),
+                                 "failed": int(ans == "")})
         mem, raw_onto, invalid = build_memories(ep, free_ans, onto_ans)
         # extraction quality of the ontology prompt against the gold observations of each session
         for k, (nv, nb) in enumerate(invalid):
@@ -191,7 +232,8 @@ def main():
             prompt = qa_prompt(render(recs), names)
             h = hashlib.sha1(prompt.encode()).hexdigest()
             if h not in cache:
-                cache[h] = parse(ask(a.api, a.url, a.model, SYSTEM_QA, prompt, a.num_ctx), len(names))
+                cache[h] = parse(ask(a.api, a.url, a.model, SYSTEM_QA, prompt, a.num_ctx,
+                                     max_tokens=MAX_TOKENS["qa"]), len(names))
                 calls += 1
             for i, ((n, cur, stale), y) in enumerate(zip(q, cache[h])):
                 outcome = ("correct" if y == cur else "null" if y is None
