@@ -1,0 +1,213 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{mathptmx}
+\usepackage[a4paper,top=3cm,left=3cm,bottom=2cm,right=2cm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.6em}
+\newcommand{\pendente}[1]{\textcolor{red!70!black}{[#1]}}
+\onehalfspacing
+\setlength{\parskip}{0pt}
+\renewcommand{\refname}{Referências}
+
+\begin{document}
+
+%% ===================================================================
+%% CAPA
+\begin{titlepage}
+\begin{center}
+\textbf{UNIVERSIDADE TECNOLÓGICA FEDERAL DO PARANÁ}\\
+\textbf{PROGRAMA DE PÓS-GRADUAÇÃO EM ENGENHARIA ELÉTRICA E INFORMÁTICA INDUSTRIAL (CPGEI)}\\[0.5em]
+Edital CPGEI-CT 04/2026 -- Doutorado em fluxo contínuo\\
+Área de concentração: \pendente{Engenharia de Computação, a confirmar com o orientador}
+
+\vfill
+{\Large\textbf{Revisão de Crenças Orientada a Dados para a Gestão do Contexto e da Memória de Agentes Baseados em Grandes Modelos de Linguagem}}
+
+\vspace{1.5em}
+Projeto de pesquisa de doutorado
+\vfill
+
+\begin{tabular}{rl}
+\textbf{Candidato:} & Felipe Luiz Bill\\
+\textbf{Orientador(a):} & \pendente{nome do(a) orientador(a)}\\
+\textbf{Coorientador(a):} & \pendente{nome, se houver}\\
+\end{tabular}
+
+\vfill
+Curitiba\\
+2026
+\end{center}
+\end{titlepage}
+
+%% ===================================================================
+\section{Introdução}\label{sec:intro}
+
+Agentes construídos sobre grandes modelos de linguagem (LLMs) já executam tarefas de engenharia de software com vários passos: leem arquivos, buscam no repositório, editam código, rodam testes e respondem a revisões~\cite{yang2024sweagent,jimenez2024swebench}. Tudo o que o agente sabe sobre a tarefa fica no seu \emph{contexto}, a sequência de mensagens reenviada ao modelo a cada passo. O contexto cresce a cada leitura e a cada saída de ferramenta; como é processado de novo em todo passo, o custo cresce com o seu tamanho, e a janela do modelo limita o quanto pode ser mantido. Contextos longos também pioram a acurácia: modelos se distraem com conteúdo irrelevante~\cite{shi2023distracted} e usam mal informações no meio de entradas longas~\cite{liu2024lost}.
+
+Há um problema menos discutido: parte do conteúdo deixa de ser \emph{verdadeira} enquanto ainda está no contexto. Um arquivo lido antes de ser editado, um resultado de teste anterior a uma correção, um requisito que o revisor retirou, um commit enviado por um colega durante a tarefa. Esse conteúdo não é só inútil: ele leva o agente a agir sobre um estado do repositório ou dos requisitos que já não existe.
+
+As estratégias usadas hoje decidem o que sai do contexto sem considerar para que o conteúdo serve nem se ele ainda vale. Remover as saídas mais antigas mantém o que é recente, seja útil ou não; resumir comprime tudo com a mesma instrução; e mascarar observações já se iguala ao resumo por LLM em eficiência~\cite{lindenbauer2025complexity}. Métodos recentes removem conteúdo julgado inútil~\cite{xiao2026agentdiet,zhang2026memact}, aprendem diretrizes de compactação~\cite{kang2026acon} ou detectam conteúdo tornado obsoleto pelas edições do próprio agente~\cite{zheng2026corvus,liu2026concord}. Remover também tem preço: com cache de prefixo, apagar conteúdo invalida o prefixo armazenado e pode aumentar o custo monetário mesmo reduzindo tokens~\cite{yang2026contextprice,vallecillos2026hidden}.
+
+O mesmo problema aparece em três decisões do ciclo de vida do conhecimento de um agente: o que \emph{sai} do contexto durante a execução, o que \emph{entra} nele vindo de fontes heterogêneas (índices de recuperação, ferramentas via \emph{Model Context Protocol}, documentação, histórico de versões), e o que é \emph{gravado} em memória de longo prazo ao fim da execução. Nas três, o agente precisa distinguir conteúdo irrelevante de conteúdo que deixou de ser crível, e nas três os métodos atuais tratam isso de forma ad hoc.
+
+A Revisão de Crenças Orientada a Dados (\emph{Data-oriented Belief Revision}, DBR) de Paglieri~\cite{paglieri2004unified,paglieri2004revising} oferece exatamente essa distinção. Em DBR, os dados se ligam uns aos outros por relações de suporte e contraste e aos objetivos que servem; quatro propriedades (relevância, importância, credibilidade e afinidade) governam operações distintas: \emph{foco} e \emph{seleção} decidem o que é adquirido e aceito, \emph{esquecimento} remove dados irrelevantes aos objetivos, e \emph{contração} remove dados que deixaram de ser críveis diante de evidência contrária. A importância, que mede quanto outros dados dependem de um dado, o protege de remoção. Este projeto propõe tratar o contexto e a memória de um agente LLM como o conjunto de crenças de um agente DBR, e usar essas operações para decidir o que sai, o que entra e o que é gravado. Para que isso seja viável num \emph{harness} de agente, que não tem acesso aos pesos nem às ativações do modelo e quer gastar menos tokens, a rede DBR precisa ser calculada sem chamar o LLM. A contribuição central do projeto é formalizar esse cálculo: dados um contexto e uma tarefa em linguagem natural, obter relevância, suporte e contraste a partir de propriedades numéricas de \emph{embeddings} dos blocos e dos objetivos.
+
+\textbf{Justificativa.} Um mapeamento sistemático já executado pelo candidato (279 estudos, 2023 a 2026; Seção~\ref{sec:revisao}) mostra que apenas cinco estudos derivam a decisão de um modelo explícito de crenças, que nenhum calcula a credibilidade do conteúdo a partir do suporte e do contraste que ele recebe, e que só um mede custo sob cache de prefixo. Agentes de código respondem por apenas 13\% dos estudos, e metade dos avaliados em texto completo relata uma única execução, sem dispersão nem teste. Faltam também \emph{benchmarks} de agentes de código em que parte da informação disponível deixou de ser verdadeira, com registro de referência do que foi substituído, o que impede que mecanismos de revisão de crenças mostrem efeito. O projeto preenche essas lacunas com um modelo formal, operações com propriedades demonstradas, um \emph{benchmark} compartilhado e avaliação experimental com repetições e testes estatísticos.
+
+\textbf{Originalidade.} Até onde o mapeamento alcança, este é o primeiro trabalho a (i) usar DBR como fundamento das decisões de contexto e memória de agentes LLM; (ii) calcular credibilidade a partir da rede de suporte e contraste entre blocos de contexto; (iii) modelar o custo de remoções sob cache de prefixo junto com a acurácia; e (iv) avaliar essas operações em agentes de código com obsolescência natural e plantada; e (v) derivar as relações epistêmicas da DBR da geometria de \emph{embeddings}, sem acesso ao modelo do agente. Pilotos dos quatro estudos (Seção~\ref{sec:metodo}) indicam que esquecimento, contração e seleção DBR superam as alternativas usuais em cinco modelos locais, mostram onde a revisão da memória de longo prazo ainda precisa ser aprimorada, e que \emph{embeddings} recuperam relevância e tópico diretamente, e suporte e contraste quando o valor é isolado e comparado por uma função aprendida.
+
+%% ===================================================================
+\section{Revisão da literatura e estado da arte}\label{sec:revisao}
+
+\subsection{Revisão de crenças}
+A teoria AGM~\cite{alchourron1985logic,gardenfors1988knowledge} define expansão, contração e revisão de conjuntos de crenças por postulados de racionalidade, mas trata crenças como fórmulas sem origem nem finalidade, e a contração é guiada apenas pela minimalidade da mudança. A DBR~\cite{paglieri2004unified,paglieri2004revising} parte de outra premissa: o agente mantém \emph{dados}, cada um com fonte, e as crenças emergem deles segundo propriedades calculadas sobre uma rede. A \emph{credibilidade} de um dado depende da confiabilidade da fonte e do suporte e contraste de outros dados; a \emph{relevância}, dos objetivos que ele serve; a \emph{importância}, de quantas crenças dele dependem. Isso separa duas razões para remover um dado, irrelevância e perda de credibilidade, que a AGM não distingue. Trabalhos recentes formalizam o esquecimento intencional como enfraquecimento de crenças~\cite{beierle2026forgetting}, e estudos empíricos mostram que LLMs revisam mal crenças diante de nova evidência~\cite{wilie2024belief}. Nenhum desses trabalhos aplica DBR ao contexto de agentes.
+
+\subsection{O que sai do contexto: compactação e esquecimento}
+O mapeamento sistemático~\cite{bill2026mapping} cobriu Scopus, os anais completos do OpenReview, da ACL Anthology e da ACM DL, uma consulta complementar sobre contração e \emph{snowballing} bidirecional até saturação: de 2.729 registros e 12.522 candidatos de \emph{snowballing}, foram incluídos 279 estudos revisados por pares. A decisão do que sai é uma regra fixa em 106 estudos, uma política aprendida em 84, o próprio agente em 58 e um controlador externo em 19; só cinco a derivam de um modelo explícito de crenças~\cite{A0054,S0381,B013,B060,B114}, e nenhum desses é avaliado em agente de código. Entre os métodos para código, há mascaramento de observações~\cite{lindenbauer2025complexity}, redução de trajetória~\cite{xiao2026agentdiet}, compactação aprendida~\cite{kang2026acon}, poda adaptativa~\cite{wang2026swepruner}, detecção de conteúdo desatualizado pelas edições do agente~\cite{zheng2026corvus,liu2026concord} e regras de ciclo de vida da evidência combinadas com julgamento do modelo~\cite{yu2026statetape}. Mecanismos comerciais removem saídas antigas de ferramentas por idade~\cite{anthropic2025contextediting}.
+
+Quase metade dos estudos (47\%) não usa nenhum sinal de validade do conteúdo. Os demais usam contradição (73), recência (63), proveniência (49), estado de ferramenta ou teste (37), confiabilidade da fonte (23) e versão do ambiente (19). Sistemas como HELM~\cite{A0093}, LatticeMind~\cite{A0116} e MemGuard~\cite{A0081} combinam contradição com proveniência, e propostas recentes revisam memória versionada com semântica AGM~\cite{park2026kumiho}, condicionam a atualização à confiabilidade~\cite{singh2026nous} ou invalidam memórias quando suas razões desaparecem~\cite{wang2026tether}. Ainda assim, nenhum calcula credibilidade a partir do suporte e do contraste entre crenças.
+
+Sobre custo, o cache de prefixo~\cite{anthropic2025promptcaching} muda o cálculo: remover conteúdo do meio do contexto invalida tudo que vem depois. Só três estudos modelam esse efeito~\cite{M0006,S0003} e um o mede~\cite{B038}; estudos recentes mostram que remover pode encarecer a tarefa~\cite{yang2026contextprice,vallecillos2026hidden}.
+
+\subsection{O que entra no contexto e o que é gravado em memória}
+Do lado da entrada, a geração aumentada por recuperação aprendeu a decidir quando buscar e em que passagens confiar~\cite{asai2024selfrag}, e a literatura de conflitos de conhecimento classifica conflitos entre contexto e memória paramétrica e entre fontes~\cite{xu2024conflicts}; modelos tendem a aceitar evidência externa errada quando ela é plausível~\cite{wu2024clasheval}. No mapeamento, 265 dos 279 estudos atuam sobre uma única fonte, e nenhum combina recuperação com ferramentas MCP. Do lado da gravação, sistemas de memória para agentes decidem adicionar, atualizar ou apagar fatos com um LLM~\cite{chhikara2025mem0,packer2023memgpt}, ou mantêm grafos temporais com invalidação bitemporal~\cite{rasmussen2025zep}; a extração guiada por ontologia e a validação com restrições aparecem em poucos trabalhos, e a curadoria humana raramente é medida. Os protocolos de mapeamento desses dois temas (Estudos 2 e 3) já estão escritos e serão executados no início do doutorado.
+
+\subsection{Relações epistêmicas a partir de \emph{embeddings}}
+\emph{Embeddings} nascem da hipótese distribucional: textos que ocorrem em contextos parecidos ficam próximos. Isso captura relações que são deslocamentos constantes, como na analogia rei $-$ homem $+$ mulher $\approx$ rainha~\cite{mikolov2013regularities}, mas aproxima antônimos, que partilham contextos; métodos de pós-processamento os afastam à força, no nível da palavra~\cite{mrksic2016counterfitting}. No nível da frase, a contradição é tratada como inferência em linguagem natural (NLI)~\cite{bowman2015snli}: codificadores treinados em NLI combinam dois vetores por $[u,v,|u-v|,u\odot v]$~\cite{conneau2017infersent,reimers2019sbert}, mas codificadores que geram um vetor por texto perdem negação e valores~\cite{cao2025negation}, e o desempenho alto fica com modelos que leem os dois textos juntos. Dentro do LLM, há direções lineares que separam afirmações verdadeiras de falsas~\cite{burns2023ccs,marks2024geometry} e sinais de conflito entre contexto e memória paramétrica~\cite{zhao2024residual}, mas exigem acesso às ativações. BeliefBank~\cite{kassner2021beliefbank} e ConCoRD~\cite{mitchell2022concord} já revisam crenças de um modelo com suporte e contradição obtidos por NLI e um \emph{solver} MaxSAT, sem credibilidade de fonte, relevância a objetivos nem orçamento de contexto. Não se encontrou trabalho que derive suporte e contraste apenas de \emph{embeddings} obtidos por API.
+
+\subsection{Avaliação e lacunas}
+Os \emph{benchmarks} de agentes de código, como SWE-bench Verified~\cite{jimenez2024swebench,openai2024swebenchverified}, não plantam obsolescência; os de memória contêm pouca contradição~\cite{hu2026memoryagentbench}. No mapeamento, 35 estudos (13\%) avaliam agentes de código, 139 de 236 lidos em texto completo relatam uma única execução sem intervalo nem teste, e 216 não mencionam cache. A Tabela~\ref{tab:lacunas} resume a análise de lacunas sobre os 30 estudos mais próximos da proposta, avaliados em nove propriedades com base em trechos citados de cada artigo.
+
+\begin{table}[ht]
+\centering\small
+\caption{Cobertura das propriedades necessárias pelos 30 estudos mais próximos (mapeamento sistemático~\cite{bill2026mapping}).}\label{tab:lacunas}
+\begin{tabularx}{\textwidth}{X c}
+\toprule
+Propriedade & Situação no estado da arte \\
+\midrule
+Decisão derivada de modelo explícito de crenças & 5 de 279 estudos \\
+Credibilidade calculada por suporte e contraste entre crenças & nenhum \\
+Custo sob cache de prefixo medido & 1 de 279 (modelado em 3) \\
+Avaliação em agente de código & 35 de 279; nenhum com modelo de crenças \\
+Propriedades formais demonstradas sobre a operação de contexto & 15 de 279, quase todas sobre recuperação \\
+Várias fontes heterogêneas com credibilidade & 14 de 279; nenhum com RAG e MCP \\
+Suporte e contraste derivados só de \emph{embeddings} & nenhum \\
+Repetições com dispersão ou testes estatísticos & 58 de 236 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+O estado da arte, portanto, dispõe de operações maduras de compactação, mas não de um critério unificado e fundamentado para decidir, nas três etapas, o que um agente deve manter, aceitar e gravar quando parte da informação perde validade. Esta é a lacuna que o projeto ataca.
+
+%% ===================================================================
+\section{Objetivos}\label{sec:objetivos}
+
+\textbf{Objetivo geral.} Formalizar, com base na Revisão de Crenças Orientada a Dados, as decisões de quais conteúdos saem do contexto, entram nele e são gravados na memória de longo prazo de agentes baseados em LLMs, calcular a rede de crenças a partir de \emph{embeddings}, sem acesso ao modelo do agente, demonstrar propriedades dessas operações e avaliar seu efeito sobre acurácia, tokens e custo em agentes de engenharia de software.
+
+\textbf{Objetivos específicos.}
+\begin{enumerate}[label=\textbf{OE\arabic*}]
+\item Modelar o contexto do agente como rede de dados DBR (blocos como crenças; issue e requisitos do revisor como objetivos; relações de suporte, contraste e união) e extrair essa rede em tempo de execução.
+\item Definir relevância (uniforme e ponderada), importância e credibilidade sobre a rede e formalizar \emph{esquecimento} e \emph{contração} sob orçamento de tokens, demonstrando terminação, preservação de crenças protegidas e de crenças que servem a objetivos, cumprimento do orçamento e precedência da evidência atual sobre a obsoleta (Estudo 1).
+\item Derivar um modelo analítico do custo de remoções sob cache de prefixo e verificar suas previsões.
+\item Construir um \emph{benchmark} de revisão de \emph{merge requests} e resolução de issues em repositórios reais, com obsolescência natural e plantada e registro de referência das substituições, compartilhado pelos estudos.
+\item Formalizar \emph{foco} e \emph{seleção} sobre fontes heterogêneas (RAG, ferramentas MCP, documentação, histórico de versões), com credibilidade por fonte e por concordância (Estudo 2).
+\item Formalizar a extração e a consolidação do conhecimento do contexto final em memória de longo prazo, comparando indexação direta, extração guiada por ontologia e curadoria humana, com e sem as propriedades DBR (Estudo 3).
+\item Comparar as operações propostas com as estratégias estabelecidas no mesmo modelo, com execuções repetidas e testes estatísticos pré-especificados.
+\item Calcular relevância, suporte e contraste a partir de \emph{embeddings} obtidos por API, como afinidade de tópico e polaridade, e medir quanto do ganho da DBR se mantém com essa rede (Estudo 4).
+\end{enumerate}
+
+\textbf{Hipóteses.} Estudo 1: \textbf{H1} o esquecimento reduz tokens em relação ao histórico completo com acurácia dentro de uma margem de não inferioridade; \textbf{H2} com o mesmo orçamento, o esquecimento é mais preciso que remover o mais antigo e que resumir; \textbf{H3} relevância ponderada supera a uniforme quando os requisitos têm prioridades diferentes; \textbf{H4} a contração melhora a acurácia sobre o esquecimento sozinho, sobretudo quando o repositório ou os requisitos mudam durante a tarefa. \textbf{Estudo 4}: \textbf{H5} a afinidade recupera a relevância com AUC $\geq 0{,}9$ em texto real; \textbf{H6} uma polaridade calculada só com \emph{embeddings} separa suporte de contraste com AUC $\geq 0{,}85$. As hipóteses dos Estudos 2 e 3 serão fixadas após os seus mapeamentos.
+
+%% ===================================================================
+\section{Método}\label{sec:metodo}
+
+A pesquisa é formal e experimental, organizada em três estudos que compartilham o modelo DBR e o \emph{benchmark}, e num quarto estudo, transversal, que estima a rede DBR usada pelos outros três. Cada estudo segue o mesmo ciclo: mapeamento sistemático, formalização com demonstrações, piloto, experimento e publicação.
+
+\textbf{Mapeamentos sistemáticos.} Seguem as diretrizes de Petersen et al.~\cite{petersen2008,petersen2015}, Kitchenham e Charters~\cite{kitchenham2007} e \emph{snowballing} de Wohlin~\cite{wohlin2014}, com triagem assistida por LLM sob regras fixadas antes da busca, decisão humana e concordância medida por kappa de Cohen em amostra cega. O mapeamento do Estudo 1 está concluído; os do Estudo 2, do Estudo 3 e o de \emph{benchmarks} têm protocolo escrito.
+
+\textbf{Formalização.} Relevância, importância e credibilidade seguem DBR; a credibilidade de um bloco $\beta$ é $c(\beta)=\rho(\beta)\,S/(S+K)$, com $\rho$ a confiabilidade da fonte, $S$ o suporte e $K$ o contraste recebidos, este descontado para evidência mais antiga. O esquecimento remove primeiro blocos irrelevantes e não importantes e depois, por ordem crescente de relevância e importância, até o orçamento; a contração remove blocos dominados por evidência contrária mais crível. As propriedades (OE2) são demonstradas, não testadas.
+
+\textbf{Estudo 4: rede DBR a partir de \emph{embeddings}.} Só se dispõe de $e(\cdot)$, que leva um texto a um vetor por API, sem acesso ao modelo do agente. Cada relação entre blocos é decomposta em afinidade $A$ (cosseno) e polaridade $P\in[-1,1]$, com $S=\sum\rho\,A\max(P,0)$ e $K=\sum\rho\,A\max(-P,0)$; a relevância é a afinidade com os objetivos, e $P$ só é calculada entre blocos de mesmo tópico. Candidatos a $P$: \emph{embedding} por afirmação, diferença contrafactual $e(\alpha)-e(\alpha^{*})$ com o valor mascarado, troca cruzada de valores, não aditividade do \emph{embedding} conjunto e forma bilinear $e(\alpha)^\top W e(\beta)$ treinada fora da tarefa; NLI local é o teto. Avaliação intrínseca por AUC contra o gerador sintético com paráfrases, o histórico do git de repositórios reais e dados de NLI, e extrínseca, ao usar a rede estimada nos Estudos 1 a 3.
+
+\textbf{Benchmark.} Repositórios de código aberto com licença permissiva, histórico ativo e testes executáveis em contêiner; instâncias posteriores à data de corte de treinamento dos modelos avaliados, para limitar contaminação. Tipos de tarefa: revisão de \emph{merge request}, resolução de issue e perguntas sobre o estado do projeto. Oito tipos de obsolescência (API alterada, documentação divergente, PR revertido, decisão revertida, falha de CI resolvida, deriva de configuração, fontes discordantes, restrição que deve persistir), naturais ou plantados com instância de controle pareada. O registro de referência é verificado automaticamente e, em amostra, pelo pesquisador.
+
+\textbf{Experimentos.} Estudo 1: condições histórico completo (C1), remover o mais antigo (C2), resumo por LLM (C3), esquecimento uniforme (C4a) e ponderado (C4b), esquecimento ponderado com contração (C5), além de compactação aprendida, todas com o mesmo orçamento e o mesmo modelo, sobre um subconjunto do SWE-bench Verified e o \emph{benchmark}. Estudo 2: foco e seleção DBR contra recuperação sem credibilidade e contra seleção pelo próprio agente, em tarefas com fontes de confiabilidade distinta. Estudo 3: três braços de extração (indexação direta, extração guiada por ontologia, curadoria humana) com e sem DBR. Métricas: sucesso na tarefa, uso de fatos obsoletos, violação de restrições, tokens, tokens lidos do cache, custo monetário e, no Estudo 3, precisão e revocação dos fatos gravados. Usam-se modelos abertos locais e modelos comerciais, com várias execuções por tarefa; análise por Wilcoxon pareado com correção de Holm~\cite{wilcoxon1945individual,holm1979simple}, intervalos \emph{bootstrap}~\cite{efron1993bootstrap}, modelos GEE logísticos agrupados por tarefa~\cite{liang1986gee} e teste de não inferioridade para H1~\cite{wellek2010testing}. Parâmetros são ajustados em partição separada.
+
+\textbf{Viabilidade e resultados preliminares.} Foram feitos pilotos dos quatro estudos~\cite{bill2026pilot}, com episódios sintéticos de um projeto de software com verdade conhecida (valores que mudam, fontes de confiabilidade distinta, requisitos revogados) e cinco modelos locais de três famílias, de 2 a 8 bilhões de parâmetros, em cinco orçamentos de tokens (15\% a 75\%), 20 episódios por modelo. \emph{Estudo 1}: com 25\% do pico de tokens, esquecimento com contração (C5) acertou de 79,8\% a 90,6\%, contra 68,4\% a 79,9\% da melhor de seis políticas alternativas; na análise conjunta (GEE, Holm), C5 superou todas de 25\% a 50\% e não diferiu do histórico completo de 25\% a 75\%. \emph{Estudo 2}: a seleção DBR (relevância e credibilidade) acertou 83\% com 25\% do orçamento, igualando o conjunto completo de evidências (82\%) com um quarto dos tokens e superando recência (62\%), maioria (69\%) e reputação da fonte (49\%); o foco DBR acertou 84\%, contra 61\% a 74\% de fonte aleatória, ordem fixa e índice único. No orçamento de 15\%, porém, o DBR empatou com a maioria, por não considerar o custo em tokens de cada item. \emph{Estudo 3}: a extração guiada por ontologia recuperou de 91\% a 97\% dos fatos nos modelos de 4B e 8B, com precisão acima de 95\%, e gerou memórias de 3 a 8 vezes menores que o texto bruto; a revisão DBR, contudo, acertou 56\%, abaixo de ``data mais recente vence'' (64\%), porque invalidou valores derivados sem re-derivá-los e porque a credibilidade, calculada sobre um retrato único de evidências, não pondera a recência ao longo das sessões. Esse resultado orienta duas mudanças de método a testar no Estudo 3: re-derivação pela relação de suporte e credibilidade com recência. \emph{Estudo 4}: nos blocos do Estudo 2, o cosseno recuperou a relevância (AUC 0,998), mas não separou suporte de contraste (AUC 0,45, mesmo com valores parafraseados). Uma função logística sobre os \emph{embeddings} dos valores isolados por regex chegou a 0,965 (NLI pronto: 0,856), e a seleção DBR com essa polaridade igualou a rede de referência. Os pilotos usam uma única família de tarefas sintéticas e servem como evidência de viabilidade, não como teste das hipóteses; a generalização entre tarefas, repositórios e modelos é avaliada no \emph{benchmark} e no SWE-bench Verified.
+
+\textbf{Riscos.} Nenhuma propriedade dos \emph{embeddings} equivaler à contradição (resultado publicável; a polaridade passa a vir de NLI local); erros na extração da rede de crenças pelo LLM (mitigado medindo a extração contra o registro de referência e por análise de sensibilidade ao ruído, já feita no piloto do Estudo 1); resultados dependentes dos parâmetros do simulador (mitigado por análise de sensibilidade e pelo \emph{benchmark} real); custo de modelos comerciais (mitigado com modelos abertos locais e subconjuntos); contaminação dos \emph{benchmarks} (mitigada pelo corte temporal).
+
+%% ===================================================================
+\section{Cronograma de execução}\label{sec:cronograma}
+
+O doutorado é planejado para 48 meses, em oito semestres (Tabela~\ref{tab:cronograma}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Cronograma por semestre (S1 a S8).}\label{tab:cronograma}
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{X *{8}{c}}
+\toprule
+Atividade & S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 \\
+\midrule
+Disciplinas e créditos & $\bullet$ & $\bullet$ & & & & & & \\
+Mapeamentos dos Estudos 2 e 3 e de \emph{benchmarks} & $\bullet$ & $\bullet$ & & & & & & \\
+Formalização e demonstrações do Estudo 1 & $\bullet$ & $\bullet$ & & & & & & \\
+Estudo 4: rede DBR por \emph{embeddings} (formalização, experimentos, artigo) & & $\bullet$ & $\bullet$ & $\bullet$ & & & & \\
+Construção do \emph{benchmark} (piloto e versão completa) & & $\bullet$ & $\bullet$ & & & & & \\
+Experimentos e artigo do Estudo 1 & & & $\bullet$ & $\bullet$ & & & & \\
+Exame de qualificação & & & & $\bullet$ & & & & \\
+Estudo 2: foco e seleção (formalização, experimentos, artigo) & & & & $\bullet$ & $\bullet$ & $\bullet$ & & \\
+Estudo 3: extração e consolidação (formalização, experimentos, artigo) & & & & & $\bullet$ & $\bullet$ & $\bullet$ & \\
+Publicação do \emph{benchmark} e do pacote de replicação & & & & & & $\bullet$ & $\bullet$ & \\
+Redação da tese e defesa & & & & & & & $\bullet$ & $\bullet$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Publicações previstas: o mapeamento do Estudo 1 e os artigos dos quatro estudos em conferências e periódicos de engenharia de software e de inteligência artificial (por exemplo ICSE, FSE, ASE, TOSEM, ACL, EMNLP), e o \emph{benchmark} em trilha de \emph{datasets and benchmarks}.
+
+%% ===================================================================
+\section{Recursos financeiros necessários}\label{sec:recursos}
+
+Os valores abaixo são estimativas, a revisar com o orientador; a conversão usa US\$~1 = R\$~5,50.
+
+\begin{table}[ht]
+\centering\small
+\caption{Estimativa de recursos para 48 meses.}\label{tab:recursos}
+\begin{tabularx}{\textwidth}{X r}
+\toprule
+Item & Valor estimado (R\$) \\
+\midrule
+APIs de modelos comerciais e de \emph{embeddings} para os quatro estudos (cerca de US\$~4.000) & 22.000 \\
+GPU em nuvem para modelos abertos de 30 a 70 bilhões de parâmetros (cerca de 300 horas) & 3.300 \\
+Apresentação de artigos em dois eventos internacionais (inscrição, passagem e diárias) & 40.000 \\
+Taxas de publicação em acesso aberto, quando exigidas & 8.000 \\
+\midrule
+\textbf{Total} & \textbf{73.300} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Os experimentos com modelos abertos de até 8 bilhões de parâmetros rodam em equipamento próprio do candidato (GPU de 8~GB), sem custo para o programa, como já feito no piloto. O acesso às bases bibliográficas é feito pelo Portal de Periódicos da CAPES. Fontes de financiamento previstas: bolsa de doutorado (CAPES ou CNPq), recursos PROAP do programa para participação em eventos, editais da Fundação Araucária e programas de créditos acadêmicos dos provedores de modelos.
+
+%% ===================================================================
+\bibliographystyle{abbrvnat}
+{\small\singlespacing\bibliography{refs}}
+
+%% ===================================================================
+\appendix
+\section*{Anexo -- Histórico escolar}
+\pendente{Anexar o histórico escolar do curso de maior nível (mestrado).}
+
+\end{document}
