@@ -163,13 +163,14 @@ I1 Synthetic & Pilot generator, digits and paraphrase conditions, plus value typ
 I2 Repository history & Pairs of texts from the history of real repositories, such as a commit and its revert (contrast) or its follow-up (support); \texttt{aws-cdk} is the candidate raised in the pilot \todo{verificar: extraction script reported, not yet run} & Version control, checked by the researcher on a random sample \\
 I3 NLI & Held-out MNLI pairs, plus numeric contradictions & Dataset labels; entailment as support \\
 I4 Trajectories & Candidate pairs from the logs of full-history runs on SWE-bench development tasks & Deterministic rules of Study 1 (versions of a file, runs of a test), and a hand-labelled sample \pend{7} \\
+I5 Benchmark & Labelled chunk pairs of the shared obsolescence benchmark~\cite{benchmark}, natural and planted, with and without numeric values, and with the weight of the value in the chunk recorded \todo{benchmark to be built} & Fact record of the benchmark, checked by the researcher on a stratified sample \\
 \bottomrule
 \end{tabularx}
 \end{table}
-Pairs whose two texts are identical are reported apart: they are string identity, not meaning. Splits are by episode, repository or trajectory, never by pair.
+Pairs whose two texts are identical are reported apart: they are string identity, not meaning. I5 keeps the splits of the benchmark, and none of its pairs is used to train M3. It is analysed as a secondary set: S4-H1 to S4-H3 are tested on I1 and I2, and I5 shows whether the AUC changes with the value type and with the weight of the value \pend{11}. If the benchmark is not ready when Part A runs, I5 is reported later and does not delay the tests. Splits are by episode, repository or trajectory, never by pair.
 
 \subsection{Measures}
-\textbf{Primary:} AUC of support vs.\ contrast. \textbf{Secondary:} AUC of contrast vs.\ all other candidate pairs, including unrelated ones, which is the situation the agent faces; precision and recall of contrast at the frozen threshold; AUC by value type and by set; time, embedding calls and tokens per 1{,}000 pairs. If M5 returns only labels, its AUC is that of a single operating point, and the comparison with M1 to M4 is also reported as recall at the precision of M5. \textbf{Reference rows:} block cosine, source pair only, NLI cross-encoder, and the head on isolated values (Table~\ref{tab:pilot}).
+\textbf{Primary:} AUC of support vs.\ contrast. \textbf{Secondary:} AUC of contrast vs.\ all other candidate pairs, including unrelated ones, which is the situation the agent faces; precision and recall of contrast at the frozen threshold; AUC by value type and by set, and on I5 also by weight of the value and by natural or planted origin; time, embedding calls and tokens per 1{,}000 pairs. If M5 returns only labels, its AUC is that of a single operating point, and the comparison with M1 to M4 is also reported as recall at the precision of M5. \textbf{Reference rows:} block cosine, source pair only, NLI cross-encoder, and the head on isolated values (Table~\ref{tab:pilot}).
 
 \section{Part B --- Effect on the agent}
 \subsection{Design}
@@ -205,7 +206,7 @@ The bootstrap resamples whole episodes, groups of related commits or tasks, neve
 \begin{itemize}
 \item \textbf{Little contrast in SWE-bench.} Measured before the test runs; second suite proposed.
 \item \textbf{Shortcuts.} A learned method can guess from the source or the template. M3 is trained outside the task, and the source-only floor is always reported.
-\item \textbf{NLI is not DBR.} Entailment is directed and support in DBR is a justification; M1, M2 and M4 are symmetric and measure agreement. MNLI texts are not code. Results on I2 and I4 weigh more than on I3.
+\item \textbf{NLI is not DBR.} Entailment is directed and support in DBR is a justification; M1, M2 and M4 are symmetric and measure agreement. MNLI texts are not code. Results on I2, I4 and I5 weigh more than on I3.
 \item \textbf{Paraphrase in M4.} A badly matched token can be a different wording and not a different value. The paraphrase condition measures this.
 \item \textbf{Rule-made gold in I4.} The rules mark two versions of a file as contrast even when the part that matters did not change; hence the hand-labelled sample.
 \item \textbf{One embedder, one provider.} At least two single-vector embedders in Part A \pend{2}; model versions and dates recorded.
@@ -229,14 +230,15 @@ D7 & Size of the hand-labelled samples and a second annotator & Set after counti
 D8 & Whether to test that importance also comes from the cosine, as the problem statement assumes & Add it to Part A as a secondary check \\
 D9 & Whether all five go to Part B, or only those above a minimum AUC in Part A & All five, as proposed; reconsider M1 if it stays at chance on real text \\
 D10 & Whether the head on isolated values (0.965) enters Part B as a sixth condition & Reference in Part A only, unless it holds on unseen value types \\
+D11 & Whether I5 stays a secondary set or also enters the tests of S4-H1 to S4-H3 & Secondary, because the benchmark is not built yet; decide before freezing \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Execution checklist}
 \begin{enumerate}
-\item Settle D1 to D10; check the item marked for verification in M3; freeze this protocol with the date.
-\item Build I1 with held-out types and I2 from repository history; validate a sample of the gold.
+\item Settle D1 to D11; check the item marked for verification in M3; freeze this protocol with the date.
+\item Build I1 with held-out types and I2 from repository history; validate a sample of the gold. Take I5 from the benchmark when its pairs are released.
 \item Train and freeze M3 on data outside the task; choose the multi-vector model of M4; freeze the prompt of M5.
 \item Run full history on the SWE-bench development tasks; count contrast pairs; build I4.
 \item Part A: fit calibrations on development data, run the five methods once on test data, test S4-H1 to S4-H3.
