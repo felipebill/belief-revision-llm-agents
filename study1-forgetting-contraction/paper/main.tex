@@ -1,5 +1,4 @@
-\documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
+\documentclass[journal]{IEEEtran}
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{algorithm}
@@ -15,12 +14,15 @@
 
 \begin{document}
 
-\title{Forgetting and Contraction in the Context of LLM Coding Agents:\\A Data-oriented Belief Revision Approach}
+\title{Forgetting and Contraction in the Context of LLM Coding Agents: A~Data-oriented Belief Revision Approach}
 
-\author{\IEEEauthorblockN{Felipe Luiz Bill}
-\IEEEauthorblockA{\todo{affiliation}\\
-\todo{city, country}\\
-\todo{email}}}
+\author{Felipe~Luiz~Bill%
+\thanks{F. L. Bill is with the Universidade Tecnol\'ogica Federal do Paran\'a (UTFPR), Curitiba, Paran\'a, Brazil (e-mail: felipebill@alunos.utfpr.edu.br; ORCID: \protect\url{https://orcid.org/0009-0003-5313-1872}).}%
+\thanks{This is a preprint. It has not been peer reviewed. Version 1, December 2026.}%
+\thanks{\copyright~2026 Felipe Luiz Bill. This work is licensed under a Creative Commons Attribution 4.0 International License (CC BY 4.0). To view a copy of this license, visit \protect\url{https://creativecommons.org/licenses/by/4.0/}.}}
+
+\markboth{Preprint, not peer reviewed. Licensed under CC BY 4.0. December 2026}%
+{Bill: Forgetting and Contraction in the Context of LLM Coding Agents}
 
 \maketitle
 
@@ -36,13 +38,13 @@ LLM agents, context management, belief revision, forgetting, contraction, prompt
 %% ===================================================================
 \section{Introduction}\label{sec:intro}
 
-A coding agent built on a large language model (LLM) performs software engineering tasks, such as resolving issues and addressing review comments, and keeps what it knows about the task in its \emph{context}, the sequence of messages sent to the model at each step. In a software engineering task the context grows with every file read, search result, test output, edit, reviewer comment and intermediate conclusion. Since the whole context is processed again at every step, the cost of a step grows with its size, and the context window bounds how much the agent can keep. Long contexts also degrade accuracy: models are distracted by irrelevant content~\cite{shi2023distracted} and use information in the middle of long inputs poorly~\cite{liu2024lost}.
+\IEEEPARstart{A}{coding} agent built on a large language model (LLM) performs software engineering tasks, such as resolving issues and addressing review comments, and keeps what it knows about the task in its \emph{context}, the sequence of messages sent to the model at each step. In a software engineering task the context grows with every file read, search result, test output, edit, reviewer comment and intermediate conclusion. Since the whole context is processed again at every step, the cost of a step grows with its size, and the context window bounds how much the agent can keep. Long contexts also degrade accuracy: models are distracted by irrelevant content~\cite{shi2023distracted} and use information in the middle of long inputs poorly~\cite{liu2024lost}.
 
 Part of the content also stops being \emph{true} while it is still in the context: a file read before the agent edited it, a test result from before a fix, a requirement the reviewer has since withdrawn, a commit pushed by a colleague during the task. Such content is not merely useless. It leads the agent to act on a state of the repository or of the requirements that no longer exists.
 
 The strategies built into agent harnesses decide what leaves the context without regard to what the content is for. Removing the oldest tool outputs keeps recent content whatever its use, and summarization compresses everything with the same instruction; simple masking of observations already matches LLM summarization in efficiency~\cite{lindenbauer2025complexity}. Recent methods remove content judged useless for the task~\cite{xiao2026agentdiet,zhang2026memact}, learn compaction guidelines~\cite{kang2026acon}, or detect content made stale by the agent's own edits~\cite{zheng2026corvus,liu2026concord}; one combines rules for staleness with a model's judgment for usefulness~\cite{yu2026statetape}. Removal also has a price of its own: under prompt caching, removing content invalidates the cached prefix and can raise monetary cost even as it lowers the number of tokens~\cite{yang2026contextprice,vallecillos2026hidden}.
 
-To position this work we ran a systematic mapping of the peer-reviewed literature from 2023 to 2026 on how LLM agents decide what leaves their context~\cite{bill2026mapping}. Of the 279 included studies, the decision is a fixed rule in 106, a learned policy in 84 and the agent's own judgment in 58; only five derive it from an explicit model of beliefs~\cite{A0054,S0381,B013,B060,B114}, and none of these is evaluated on a code agent. Almost half of the studies (47\%) use no signal of the validity of content. Among the 30 studies closest to our proposal, several handle contradiction or source reliability~\cite{A0093,A0116,A0081}, but none computes the credibility of a piece of content from the support and the contrast it receives from other content; only two model cost under prefix caching~\cite{M0006,S0003} and one measures it~\cite{B038}. Code agents account for only 35 of the 279 studies, and 139 of the 236 studies read in full report a single run without dispersion or tests.
+To position this work we ran a systematic mapping of the peer-reviewed literature from 2023 to 2026 on how LLM agents decide what leaves their context~\cite{bill2026mapping}. Of the 279 included studies, the decision is a fixed rule in 106, a learned policy in 84 and the agent's own judgment in 58; only five derive it from an explicit model of beliefs~\cite{A0054,S0381,B013,B060,B114}, and none of these is evaluated on a code agent. Almost half of the studies (47\%) use no signal of the validity of content. Among the 30 studies closest to our approach, several handle contradiction or source reliability~\cite{A0093,A0116,A0081}, but none computes the credibility of a piece of content from the support and the contrast it receives from other content; only two model cost under prefix caching~\cite{M0006,S0003} and one measures it~\cite{B038}. Code agents account for only 35 of the 279 studies, and 139 of the 236 studies read in full report a single run without dispersion or tests.
 
 The Data-oriented Belief Revision (DBR) paradigm of Paglieri~\cite{paglieri2004revising,paglieri2004unified} offers the distinction that these methods lack. In DBR, beliefs are connected to each other by support and contrast, and losing relevance to the agent's goals is distinct from losing credibility: beliefs that are no longer relevant, or that exceed the capacity of the agent, are \emph{stored} away from its immediate attention and can be retrieved, while data that lose credibility given contrasting evidence cease to be believed. From these properties we define two operations on the context: \emph{forgetting}, which corresponds to Paglieri's storing and removes blocks that are \emph{irrelevant} to the agent's goals, and \emph{contraction}, a name we take from the AGM theory~\cite{alchourron1985logic}, which removes blocks that are no longer \emph{credible} given contrasting evidence. What we call forgetting is therefore not the \emph{oblivion} of DBR, which erases information permanently and, for data, depends mainly on importance. We use a third property, \emph{importance}, which measures how many other beliefs depend on a belief, to protect it from forgetting. We treat the context of an LLM coding agent as the belief set of a DBR agent: each block of the context is a belief, the issue and the reviewer's requirements are goals with values, and the repository acts as secondary memory, since anything removed from the context can be perceived again.
 
