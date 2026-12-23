@@ -2,7 +2,9 @@
 \IEEEoverridecommandlockouts
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
-%\usepackage{algorithmic} % algorithmicx later
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\newtheorem{proposition}{Proposition}
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{booktabs}
@@ -24,7 +26,7 @@
 
 %% ===================================================================
 \begin{abstract}
-Agents built on large language models (LLMs) keep their working knowledge in the context, which grows with every file read, tool output and review comment. Context management in current agents decides what to remove by age, by size, or by a model's judgment of usefulness; it does not distinguish content that is no longer needed from content that is no longer true, and it ignores that removing content can raise cost under prompt caching. A systematic mapping of 279 studies shows that only five derive the decision from an explicit model of beliefs, that none computes the credibility of content from the support and contrast it receives, and that only one measures cost under prefix caching. We model the context of a coding agent as a belief network in the Data-oriented Belief Revision (DBR) paradigm, with context blocks as beliefs and the issue and reviewer requirements as goals. Two operations follow: \emph{forgetting}, which removes blocks that are irrelevant to the goals in force, protected by their importance, and \emph{contraction}, which removes blocks contradicted by more credible evidence. We prove termination, preservation of protected and goal-serving blocks, budget compliance and the precedence of current over stale evidence, and derive a cost model for removals under prompt caching. We evaluate both operations on a code agent, on a subset of SWE-bench Verified and on merge-request tasks with revoked requirements and concurrent commits, against full history, drop-oldest, summarization and learned compaction, with repeated runs on the same model. \todo{Main results: token reduction, accuracy relative to full history and to baselines, effect of contraction on tasks with obsolete content, cost under caching.}
+Coding agents built on large language models (LLMs) perform software engineering tasks while keeping their working knowledge in the context, which grows with every file read, tool output and review comment. Context management in current coding agents decides what to remove by age, by size, or by a model's judgment of usefulness; it does not distinguish content that is no longer needed from content that is no longer true, and it ignores that removing content can raise cost under prompt caching. A systematic mapping of 279 studies shows that only five derive the decision from an explicit model of beliefs, that none computes the credibility of content from the support and contrast it receives, and that only one measures cost under prefix caching. We model the context of a coding agent as a belief network in the Data-oriented Belief Revision (DBR) paradigm, with context blocks as beliefs and the issue and reviewer requirements as goals. Two operations follow: \emph{forgetting}, which removes blocks that are irrelevant to the goals in force, protected by their importance, and \emph{contraction}, which removes blocks contradicted by more credible evidence. We prove termination, preservation of protected and goal-serving blocks, budget compliance and the precedence of current over stale evidence, and derive a cost model for removals under prompt caching. We evaluate both operations on a code agent, on a subset of SWE-bench Verified and on merge-request tasks with revoked requirements and concurrent commits, against full history, drop-oldest, summarization and learned compaction, with repeated runs on the same model. \todo{Main results: token reduction, accuracy relative to full history and to baselines, effect of contraction on tasks with obsolete content, cost under caching.}
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -34,7 +36,7 @@ LLM agents, context management, belief revision, forgetting, contraction, prompt
 %% ===================================================================
 \section{Introduction}\label{sec:intro}
 
-An agent built on a large language model (LLM) keeps what it knows about the task in its \emph{context}, the sequence of messages sent to the model at each step. In a software engineering task the context grows with every file read, search result, test output, edit, reviewer comment and intermediate conclusion. Since the whole context is processed again at every step, the cost of a step grows with its size, and the context window bounds how much the agent can keep. Long contexts also degrade accuracy: models are distracted by irrelevant content~\cite{shi2023distracted} and use information in the middle of long inputs poorly~\cite{liu2024lost}.
+A coding agent built on a large language model (LLM) performs software engineering tasks, such as resolving issues and addressing review comments, and keeps what it knows about the task in its \emph{context}, the sequence of messages sent to the model at each step. In a software engineering task the context grows with every file read, search result, test output, edit, reviewer comment and intermediate conclusion. Since the whole context is processed again at every step, the cost of a step grows with its size, and the context window bounds how much the agent can keep. Long contexts also degrade accuracy: models are distracted by irrelevant content~\cite{shi2023distracted} and use information in the middle of long inputs poorly~\cite{liu2024lost}.
 
 Part of the content also stops being \emph{true} while it is still in the context: a file read before the agent edited it, a test result from before a fix, a requirement the reviewer has since withdrawn, a commit pushed by a colleague during the task. Such content is not merely useless. It leads the agent to act on a state of the repository or of the requirements that no longer exists.
 
@@ -86,11 +88,192 @@ The formal properties are proved, not tested; the cost model and the injection e
 
 %% ===================================================================
 \section{Model and Operations}\label{sec:model}
-\plan{about 2 pages, condensed from formal.tex and the network part of methods.tex. Beliefs, goals and relations; extraction at run time; relevance (Eq.), importance (Eq.), credibility $c(\beta)=\rho(\beta)\,S/(S+K)$ with discount of older contrasting evidence; forgetting (threshold and budget steps, Alg.~1); contraction (Alg.~2); propositions with proof sketches (full proofs in the supplementary material); cost model under prompt caching.}
+
+\subsection{Context as a DBR data network}
+The context at step $t$ is a sequence of blocks $C_t=\langle b_1,\dots,b_n\rangle$, where a block is one content element of a message: a tool result (file read, search output, test output), an edit, a reviewer comment, or text written by the model. Each block yields one or more \emph{beliefs}; $\mathcal{B}_t$ is the set of beliefs of the blocks in $C_t$. The \emph{goal set} $\mathcal{G}_t$ contains the issue and every reviewer requirement in force, each with a value $v(g)>0$; the agent may declare subgoals, which inherit the value of their parent, and a goal leaves $\mathcal{G}_t$ when it is achieved or revoked. Following DBR~\cite{paglieri2004revising}, beliefs are linked by \emph{support} ($\alpha\Rightarrow\beta$, e.g.\ a file read supports a conclusion that cites it), \emph{contrast} ($\alpha\perp\beta$, e.g.\ two reads of the same file at different versions, or a requirement and its revocation) and \emph{union} ($\alpha\,\&\,\beta\Rightarrow\gamma$). We write $\beta\leadsto g$ when a path of support or union edges leads from $\beta$ to goal $g$. The repository and the review history act as secondary memory: removed content can be perceived again.
+
+\textbf{Extraction at run time.} Each belief is a record $\langle$subject, predicate, object, source, timestamp$\rangle$ anchored to its block, with predicates from a closed schema (\textit{file\_content}, \textit{locates}, \textit{test\_result}, \textit{edited}, \textit{requires}, \textit{revokes}, \textit{concludes}). Deterministic rules, at no token cost, handle tool calls: a read yields \textit{file\_content}(path, version); an edit yields \textit{edited}(path, version) and contrasts every earlier read of the same path; a reviewer comment yields \textit{requires} or \textit{revokes} with its priority. A smaller model, with structured output restricted to the same schema, extracts only the claims in text written by the agent and the blocks each claim cites. Beliefs are linked to a goal when they mention a file, symbol or test named in it.
+
+\subsection{Epistemic properties}
+\textbf{Relevance} is the share of goal value that a belief serves:
+\begin{equation}
+r(\beta)=\frac{\sum_{g\in\mathcal{G}_t:\,\beta\leadsto g}v(g)}{\sum_{g\in\mathcal{G}_t}v(g)} .
+\label{eq:relevance}
+\end{equation}
+In the \emph{uniform} variant $v(g)=1$; in the \emph{weighted} variant blocking requirements and the issue have $v=1$ and suggestions $v=w_s\in(0,1)$, read from the comment at run time.
+\textbf{Importance} is the share of beliefs that depend on $\beta$:
+\begin{equation}
+i(\beta)=\frac{|\{\gamma\in\mathcal{B}_t:\beta\leadsto\gamma\}|}{\max(1,|\mathcal{B}_t|-1)} .
+\label{eq:importance}
+\end{equation}
+\textbf{Credibility} weighs the support a belief receives against the contrasts it receives. Each belief has a source reliability $\rho(\beta)\in(0,1]$: tool output about the environment and reviewer comments have $\rho=1$, claims written by the model $\rho=\rho_m<1$. Contrasting evidence older than $\beta$ is discounted by $\lambda\in[0,1)$:
+\begin{equation}
+\begin{aligned}
+c(\beta)&=\rho(\beta)\,\frac{S(\beta)}{S(\beta)+K(\beta)},\qquad S(\beta)=1+\sum_{\alpha\Rightarrow\beta}\rho(\alpha),\\
+K(\beta)&=\sum_{\alpha\perp\beta}\rho(\alpha)\,\lambda^{[t_\alpha\le t_\beta]} .
+\end{aligned}
+\label{eq:credibility}
+\end{equation}
+Credibility uses the reliability of neighbors, not their credibility, so it is computed in one pass. A block inherits the maximum relevance and importance of its beliefs. A belief is \emph{dominated} when some $\alpha\perp\beta$ in the context has $c(\alpha)>c(\beta)$.
+
+\subsection{When the operations act}
+The operations run in the harness after every tool result, before the next model call. A set $P$ of blocks is always protected: the system prompt, the task statement, the reviewer comments that define goals in force, and the $m$ most recent blocks. Three triggers apply:
+\begin{itemize}
+\item \emph{Event-driven forgetting} (threshold step): at every step, even below the budget, a block is removed if $r(b)\le\theta_r$ and $i(b)<\theta_i$. In practice this fires when a goal is achieved or revoked and the blocks that served only that goal drop to zero relevance.
+\item \emph{Budget-driven forgetting}: if the context exceeds the budget $B$, blocks are removed in increasing order of (relevance, importance, age) until the context is at most $\kappa B$, $0<\kappa<1$. Reducing below $B$ in one event, rather than one block per step, batches removals, because each removal invalidates the prompt cache from its position onwards (Proposition~\ref{prop:batching}).
+\item \emph{Event-driven contraction}: when a contrast appears (an edit after a read, a revocation, an upstream commit), dominated beliefs with $c\le\theta_c$ are removed; in C5 contraction runs before forgetting.
+\end{itemize}
+A removed block is replaced by a fixed placeholder that names the tool call that produced it, so the agent can repeat the call and obtain the current content. Time is not a trigger; age enters only as the last tie-breaker of the budget step and through $\lambda$.
+
+\begin{algorithm}[t]
+\caption{Forgetting}\label{alg:forgetting}
+\begin{algorithmic}[1]
+\REQUIRE context $C$, protected $P$, $\theta_r,\theta_i,B,\kappa$
+\FORALL{$b\in C\setminus P$}
+  \IF{$r(b)\le\theta_r$ \AND $i(b)<\theta_i$} \STATE $C\gets C\setminus\{b\}$ \ENDIF
+\ENDFOR
+\IF{$\mathit{tokens}(C)>B$}
+  \STATE $L\gets C\setminus P$ sorted by $(r,i,\mathit{time})$ ascending
+  \WHILE{$\mathit{tokens}(C)>\kappa B$ \AND $L\neq\emptyset$}
+    \STATE $C\gets C\setminus\{\mathit{pop}(L)\}$
+  \ENDWHILE
+\ENDIF
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Contraction}\label{alg:contraction}
+\begin{algorithmic}[1]
+\REQUIRE context $C$, protected $P$, $\theta_c$
+\REPEAT
+  \STATE $X\gets\{\beta\in\mathcal{B}(C\setminus P):\exists\alpha\perp\beta,\ c(\alpha)>c(\beta),\ c(\beta)\le\theta_c\}$
+  \STATE remove every $b\in C\setminus P$ whose beliefs are all in $X$
+  \STATE recompute $c$ for beliefs linked to removed ones
+\UNTIL{$X=\emptyset$ \OR no block removed}
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Properties}
+The properties below hold by construction, whatever the model does; full proofs are in the supplementary material. They play for context management the role that postulates play for belief change~\cite{alchourron1985logic}.
+
+\begin{proposition}[Inclusion, protection, termination, budget]\label{prop:forgetBasic}
+Algorithm~\ref{alg:forgetting} terminates after at most $|C\setminus P|$ removals, $C\cap P\subseteq F(C)\subseteq C$, and either $\mathit{tokens}(F(C))\le B$ or every unprotected block was removed.
+\end{proposition}
+
+\begin{proposition}[Goal-serving blocks are preserved]\label{prop:goalPreservation}
+If $\theta_r<v_{\min}/V$, where $v_{\min}$ is the smallest and $V$ the total goal value, the threshold step never removes a block with a belief $\beta\leadsto g$ for an active goal $g$.
+\end{proposition}
+\noindent\textit{Sketch.} $r(\beta)\ge v(g)/V\ge v_{\min}/V>\theta_r$.
+
+\begin{proposition}[Priority dominance]\label{prop:priority}
+With $n_s$ active suggestions and $w_s<1/n_s$, every belief serving a blocking goal is more relevant than every belief serving only suggestions; under uniform relevance the order reverses as soon as a belief serves two suggestions.
+\end{proposition}
+
+\begin{proposition}[Contraction: inclusion, termination, vacuity]\label{prop:contractBasic}
+Algorithm~\ref{alg:contraction} terminates after at most $|C\setminus P|+1$ iterations, never removes protected blocks, and leaves the context unchanged if no two beliefs are in contrast.
+\end{proposition}
+
+\begin{proposition}[Current evidence prevails]\label{prop:recency}
+Let $\beta_1,\dots,\beta_n$ be pairwise-contrasting observations of the same object at times $t_1<\dots<t_n$, with $\rho=1$ and no other links. Then $c(\beta_j)=1/(1+(n-j)+(j-1)\lambda)$, so $\beta_n$ is undominated and every earlier $\beta_j$ is dominated with $c(\beta_j)\le\frac12$. Hence, with $\theta_c\ge\frac12$, contraction removes every superseded read or revoked requirement and keeps the latest.
+\end{proposition}
+
+\begin{proposition}[Propagation along support]\label{prop:propagation}
+Removing $\beta$ lowers the credibility of every belief it supports (strictly, if that belief is contrasted) and raises the credibility of every belief it contrasts.
+\end{proposition}
+\noindent Proposition~\ref{prop:propagation} is what lets contraction reach conclusions drawn from a stale read, which methods that only refresh observations do not do~\cite{liu2026concord}. Both operations satisfy \emph{inclusion}; contraction satisfies \emph{vacuity} and, up to protected blocks and blocks that mix stale and current beliefs, \emph{success}. \emph{Recovery} holds with respect to the environment rather than the context, in line with the DBR view that disbelieved data are retained in memory~\cite{paglieri2004unified}.
+
+\subsection{Cost of removals under prompt caching}
+Let $p_r<1<p_w$ be the prices of a cache read and a cache write relative to uncached input. A removal event at step $\tau$ deletes $X$ tokens that are followed by $S$ kept tokens; $h$ requests remain.
+
+\begin{proposition}[Break-even of a removal]\label{prop:breakEven}
+If the agent's later actions are unchanged, the removal lowers the tokens processed by $(h+1)X$ and changes input cost by $\Delta\mathit{Cost}=(p_w-p_r)S-(h+1)p_rX$; it lowers cost if and only if $h+1>(p_w/p_r-1)\,S/X$.
+\end{proposition}
+
+With $p_w=1.25$ and $p_r=0.1$, removing a 2{,}000-token block followed by 40{,}000 kept tokens pays off only after more than 229 further requests, which explains why removals increased cost in recent measurements~\cite{yang2026contextprice,vallecillos2026hidden}. Removing the oldest content, as drop-oldest does, maximizes $S$ and hence the penalty.
+
+\begin{proposition}[Batching]\label{prop:batching}
+Removing a set of blocks in one event costs no more than removing the same blocks in several later events.
+\end{proposition}
+
+Proposition~\ref{prop:batching} justifies reducing to $\kappa B$ in one event. It also exposes a cost of the event-driven threshold step, which may remove small blocks often. Proposition~\ref{prop:breakEven} gives a minimum batch size $X_{\min}$ for an expected number of remaining requests; gating the threshold step by $X_{\min}$, and comparing event-driven with budget-only triggering, are reported as secondary analyses. In every run the harness logs each removal event ($a$, $X$, $S$, step), so the observed cost can be split into the mechanical cache component predicted here and the behavioral component caused by re-reads and extra steps.
 
 %% ===================================================================
 \section{Materials and Method}\label{sec:method}
-\plan{about 2 pages, from methods.tex. Agent and harness; model(s), open and closed; task suites (SWE-bench Verified subset; merge-request suite with obsolescence types and gold supersession record); conditions C1--C5 plus learned compaction baseline; budgets; metrics (accuracy, input tokens, cache-read tokens, monetary cost, stale-fact use, constraint violations); runs per task and statistical tests (Wilcoxon, Holm, bootstrap intervals, non-inferiority margin for H1); parameter tuning on a held-out split; injection experiment.}
+{\sloppy
+
+\subsection{Design}
+The experiment uses a paired, within-task design: every task is run under every condition, and the only factor that varies is the policy that decides which blocks leave the context. The model and its sampling settings, the system prompt, the tool set, the task statement, the reviewer script and the evaluation harness are fixed. Tasks are split once, before any run, into a \emph{tuning} split, used only to choose parameters, and a \emph{test} split, run once after all parameters are frozen. The procedure is: (1) select and split tasks; (2) run full history (C1) on the tuning split and fix the budgets from its peak context; (3) tune each condition with the same tuning effort and freeze the parameters; (4) run every condition $k=3$ times per test task from a clean copy of the repository, interleaving conditions in time; (5) evaluate the final repository state and collect the token counts of every API call; (6) run the hypothesis tests; (7) run the injection experiment on decision points of the tuning split.
+
+\subsection{Materials}
+\textbf{Model.} All conditions use the same pinned model snapshot through the Anthropic Messages API, with the same sampling and extended-thinking settings; belief extraction uses a smaller model of the same family, and its tokens are charged to the conditions that use it. \todo{model snapshot and pricing date}
+
+\textbf{Harness and tools.} A custom harness runs the agent loop: it sends the context, executes the requested tool call in an isolated container, appends the result and applies the context policy of the condition before the next request. The tools are the same in every condition: a shell (search and tests), a file viewer, a string-replacement editor and a submit action. There is no retrieval-augmented generation. A removed block is replaced by a fixed placeholder that names the tool call that produced it, so the agent can repeat the call; the complete history is kept in a log for auditing.
+
+\subsection{Task suites}
+\textbf{Issue suite.} A subset of SWE-bench Verified~\cite{openai2024swebenchverified,jimenez2024swebench}: Python repository issues solved when the hidden FAIL\_TO\_PASS and PASS\_TO\_PASS tests pass. Since context management only acts when the context exceeds the budget, tasks are drawn among those whose peak context in the C1 pilot exceeds the tight budget, stratified by repository and difficulty.
+
+\textbf{Merge-request suite.} Each MR task adds a scripted review to an issue task: after each submission a reviewer posts the next round of comments (up to $R$ rounds), each stating one checkable requirement marked \emph{blocking} or \emph{suggestion}; at least one round revokes an earlier requirement; and at least once between rounds the harness applies an upstream commit to a file the agent has already read, making earlier reads stale. The script records every superseded fact (revoked requirement, outdated read), which gives the gold record of obsolescence. A task is solved when the base tests pass, every requirement in force is satisfied and no revoked requirement is implemented. The reviewer is a script, not a model, so all conditions receive the same stimuli. The issue suite cannot test H3 and H4 (one goal, no changes during the task); the MR suite can.
+
+\textbf{Budgets and sizes.} The budget $B$ is the same for C2 to C6: \emph{moderate} (primary), 50\% of the median peak context of the selected tasks in the pilot, and \emph{tight}, 25\%. Planned sizes are 50 tuning and 150 test tasks in the issue suite and 30 and 100 in the MR suite, adjusted by a power analysis on the pilot.
+
+\subsection{Conditions}
+Table~\ref{tab:conditions} lists the conditions. C2 and C3 use the context-editing and compaction features of the API~\cite{anthropic2025contextediting}; C4a, C4b and C5 are implemented in the harness on the belief network of Section~\ref{sec:model}. C6 adds a learned compaction baseline: the summarization of C3 with a compression guideline optimized on the tuning split by contrasting successful and failed trajectories, as in ACON~\cite{kang2026acon}. Parameters shared by C4a, C4b and C5 are tuned on C4a and reused, so that each later condition differs from the earlier one only in the component under test.
+
+\begin{table}[t]
+\caption{Experimental conditions.}\label{tab:conditions}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lll}
+\toprule
+Id & Condition & Removal criterion \\
+\midrule
+C1 & Full history & none \\
+C2 & Drop oldest (masking) & age of tool results \\
+C3 & Summarization & whole history summarized \\
+C4a & Forgetting, uniform & relevance (uniform), importance \\
+C4b & Forgetting, weighted & relevance (weighted), importance \\
+C5 & Forgetting and contraction & C4b + credibility \\
+C6 & Learned compaction & optimized summary guideline \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrics}
+\textbf{Tokens and cost.} Tokens are summed over every API call of a run (agent steps, summaries, belief extraction), split into uncached input $I_u$, cache writes $I_w$, cache reads $I_r$ and output $O$; the primary token metric is $T=I_u+I_w+I_r+O$. Since cache reads are cheaper than uncached input, a condition can process fewer tokens and still cost more, so monetary cost at the provider's prices is reported alongside.
+
+\textbf{Accuracy.} A run is solved ($s=1$) when the final state meets the criterion of its suite; the accuracy of condition $X$ on task $j$ is the mean of $s$ over the $k$ runs, $A^X_j$.
+
+\textbf{Diagnostics.} Re-read rate of removed blocks (premature forgetting); stale actions (edits that assume an outdated file, changes that implement a revoked requirement); blocks kept by contraction because they mix dominated and non-dominated beliefs; and the gap between observed cost and the cost predicted by the cache model from the logged removals.
+
+\subsection{Hypothesis tests}
+All comparisons are paired by task, with differences defined so that a positive value favors the treatment: $D_j = A^Y_j - A^X_j$ for accuracy and $D_j=\ln T^X_j-\ln T^Y_j$ for tokens. Each test is one-sided and uses a paired bootstrap over tasks~\cite{efron1993bootstrap} with 10{,}000 resamples, with the Wilcoxon signed-rank test~\cite{wilcoxon1945individual} as confirmation (Table~\ref{tab:tests}). H1b is a non-inferiority test with margin $\delta=0.03$, fixed before the test split is run. The six primary tests form one family adjusted by Holm--Bonferroni~\cite{holm1979simple} at $\alpha=0.05$. The tight budget, the other suite, C6, monetary cost and diagnostics are reported with effect sizes and confidence intervals, without significance claims.
+
+\begin{table}[t]
+\caption{Primary tests (one-sided, moderate budget).}\label{tab:tests}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llllll}
+\toprule
+Test & $X$ & $Y$ & Suite & Metric & $H_a$ \\
+\midrule
+H1a & C1 & C4a & Issue & tokens & $\mu_D>0$ \\
+H1b & C1 & C4a & Issue & accuracy & $\mu_D>-\delta$ \\
+H2a & C2 & C4a & Issue & accuracy & $\mu_D>0$ \\
+H2b & C3 & C4a & Issue & accuracy & $\mu_D>0$ \\
+H3 & C4a & C4b & MR & accuracy & $\mu_D>0$ \\
+H4 & C4b & C5 & MR & accuracy & $\mu_D>0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Parameter tuning}
+Each condition is tuned by grid search on the tuning split, maximizing accuracy at the moderate budget with tokens as tie-breaker, with the same number of evaluated configurations per condition. The grids cover the recent blocks always kept ($m$), the reduction target $\kappa$, the thresholds $\theta_r$, $\theta_i$ and $\theta_c$, the suggestion weight $w_s$, the reliability of model-written claims $\rho_m$ and the discount $\lambda$ of older contrasting evidence. Each grid includes values on both sides of the limits under which the propositions of Section~\ref{sec:model} hold, so that tuning shows whether the guarantees matter in practice.
+
+\subsection{Injection experiment}
+To isolate the mechanism, decision points are taken from C1 runs of the tuning split (the context just before the first edit of a file changed by the reference patch, and in MR tasks just after a revocation). Each context is presented unchanged or with injected irrelevant reads (25\%, 50\% and 100\% of its size), a stale read of the target file, or a requirement with its revocation; and in three arms: raw, after forgetting, and after contraction and forgetting. The model samples only the next action. Outcomes are valid edits, localized edits and revoked actions, plus the removal precision and recall of the injected blocks. This experiment is exploratory and outside the primary family.
+
+}
+
 
 %% ===================================================================
 \section{Results}\label{sec:results}
