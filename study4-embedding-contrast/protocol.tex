@@ -1,0 +1,249 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+\newcommand{\pend}[1]{\textcolor{red!70!black}{[D#1]}}
+
+\title{Study 4 --- Support and Contrast between Context Blocks from Embeddings:\\Experimental Protocol}
+\author{Felipe Luiz Bill}
+\date{Protocol v1, December 2026 \todo{freeze date before running}}
+\begin{document}
+\maketitle
+
+\noindent\textit{Conventions.} Text in red is not settled: \pend{n} points to decision $n$ of Section~\ref{sec:decisions}, which belongs to the researcher, and \todo{verificar} marks a statement not found in the project files or in a checked source.
+
+\section{Context and problem}
+Studies 1 to 3 decide what leaves the context of an LLM agent, what enters it and what is written to memory, using the properties of Data-oriented Belief Revision (DBR)~\cite{paglieri2004,paglieri2004revising}. All three need the network of relations between beliefs. A harness has no access to the weights or activations of the agent's model and should not spend its tokens, so the network has to come from something cheaper, such as embeddings obtained through an API.
+
+Part of the network is easy to obtain this way. Connectivity and similarity, read as epistemic properties, are a function of the cosine between vectors. This gives \emph{relevance} (belief to goal) and, by the same reasoning, \emph{importance} (belief to belief). \emph{Credibility} is different: it needs the \emph{sign} of the relation. In Study 1,
+\begin{equation}
+c(\beta)=\rho(\beta)\,\frac{S(\beta)}{S(\beta)+K(\beta)},
+\end{equation}
+where $\rho$ is the reliability of the source, $S$ the support and $K$ the contrast that $\beta$ receives. Two blocks that say \texttt{timeout = 120} and \texttt{timeout = 245} are about the same thing, and are as close to each other as two blocks that agree. The cosine sees that a relation exists, not whether it is support or contrast.
+
+\textbf{Objective.} Compare four ways of computing contrast from embeddings, and a baseline in which the LLM provider itself classifies which blocks support and which contrast which, by (i) the quality of the contrast they produce and (ii) the performance of the agent that uses it on SWE-bench tasks, under the design of Studies 1 to 3.
+
+\textbf{Scope.} In: the polarity of the relation between two blocks already in, or candidates to, the context. Out: how relevance and importance are used, and the forgetting, contraction, selection and consolidation operations, all taken unchanged from Studies 1 to 3; methods that read the activations of the agent's model.
+
+\section{Evidence so far: the pilot}\label{sec:pilot}
+The pilot (folder \texttt{study2-focus-selection/embeddings/}, local branch \texttt{study2-embeddings}) used the synthetic episodes of the Study 2 pilot and one embedder, \texttt{nomic-embed-text}. Heads were trained on 10 episodes and every AUC computed on the other 10. In the \emph{paraphrase} condition the same value is written in different ways (\texttt{120 ms}, \texttt{0.12 s}); the test half has 813 support and 545 contrast pairs. AUC 0.5 is chance.
+
+\begin{table}[H]\centering\small
+\caption{Pilot AUC for support vs.\ contrast, with 95\% bootstrap intervals over episodes. M1 to M4 are the methods of Section~\ref{sec:methods}.}\label{tab:pilot}
+\begin{tabularx}{\textwidth}{X l l l}
+\toprule
+Score & Relates to & Digits & Paraphrase \\
+\midrule
+Cosine, whole block & problem & 0.451 [0.427, 0.476] & 0.476 [0.451, 0.506] \\
+Topic residual, whole block & M2 (before) & 0.563 [0.529, 0.594] & 0.587 [0.543, 0.629] \\
+\midrule
+Joint-text additivity, whole block & M1 & 0.453 [0.428, 0.476] & 0.495 [0.461, 0.526] \\
+Joint-text additivity, claim & M1 + M2 & 0.490 [0.463, 0.515] & 0.535 [0.504, 0.558] \\
+Cosine, claim & M2 & 0.437 [0.403, 0.472] & 0.452 [0.421, 0.479] \\
+Topic residual, claim & M2 & 0.566 [0.534, 0.593] & 0.585 [0.541, 0.628] \\
+Logistic head, whole block & M3 (in-task) & 0.635 [0.603, 0.670] & 0.622 [0.579, 0.662] \\
+Logistic head, claim & M2 + M3 (in-task) & 0.682 [0.649, 0.724] & 0.626 [0.586, 0.665] \\
+Token alignment & M4 & not tested & not tested \\
+\midrule
+Logistic head, value isolated by regex & reference & 1.000 (trivial) & 0.965 [0.954, 0.977] \\
+Off-the-shelf NLI cross-encoder, claim & reference & 1.000 [0.999, 1.000] & 0.856 [0.844, 0.870] \\
+Source pair only, no embedding & floor & 0.630 [0.607, 0.654] & 0.619 [0.596, 0.641] \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Relevance was recovered by the cosine with AUC 0.998. Four points shape this protocol:
+\begin{itemize}
+\item \textbf{M1 and M2 start with unfavourable evidence.} Non-additivity stayed near chance, and moving from block to claim did not raise the topic residual (0.587 to 0.585 with paraphrases). They are tested again because the pilot had one embedder and templated texts, but the hypotheses do not assume that they work.
+\item \textbf{M3 has not been tested as proposed.} The pilot heads were trained on the pilot's own episodes, and at block and claim level they barely exceed the floor that only knows the two sources. Training on NLI data outside the task removes that shortcut.
+\item \textbf{The 0.965 is not one of the four methods.} It needs a regex that isolates the value, and was trained on the same four value types it was tested on. The NLI model was not, so the two references are not on equal terms.
+\item \textbf{A better AUC may not change the agent.} With oracle topic and relevance and \emph{no} polarity at all, about the same share of current values reached the context as with the oracle network (91.7\% vs.\ 92.5\% at the 25\% budget). What changed was the share of goal facts with an unresolved conflict left in the context (42.5\% vs.\ 7.9\% at 50\%). This is why both levels are measured.
+\end{itemize}
+The premise about importance was not tested: in DBR it counts the beliefs that depend on a belief, which is not the same as similarity \pend{8}.
+
+\section{Research questions and hypotheses}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+RQ1 & How well does each method separate support from contrast, on synthetic pairs, on real repository text and on NLI data? \\
+RQ2 & Does the separation hold for value types, units, repositories and embedders not seen when the method was fitted? \\
+RQ3 & Which effect does each source of contrast have on the agent's task success, tokens and cost on SWE-bench tasks? \\
+RQ4 & Is the intrinsic quality of the contrast a good predictor of its effect on the agent? \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The hypotheses are numbered within the study; S4-H1 refines H6 of the research plan.
+\begin{itemize}
+\item \textbf{S4-H1 (existence).} At least one of M1 to M4 separates support from contrast with AUC $\geq 0.85$ on paraphrased pairs and on real repository text.
+\item \textbf{S4-H2 (supervision).} M3, trained only on data outside the task, has a higher AUC than M1 and than M2.
+\item \textbf{S4-H3 (alignment).} M4 has a higher AUC than M1 and than M2, because it compares positions instead of a single pooled vector.
+\item \textbf{S4-H4 (agent, accuracy).} The agent using the best of M1 to M4 is not inferior in task success to the agent using M5, with the margin of Study 1, $\delta=0.03$ \pend{6}.
+\item \textbf{S4-H5 (agent, cost).} The agent using the best of M1 to M4 processes fewer tokens than the agent using M5, counting the tokens of the classification.
+\end{itemize}
+``Best'' is the method with the highest AUC on the development split, fixed before any test run. RQ4 is exploratory: with five methods, no test of association would have useful power. If S4-H1 fails, the result is still reportable: no tested function of the embeddings is equivalent to contradiction, and polarity has to come from M5 or a local NLI model.
+
+\section{The five sources of contrast}\label{sec:methods}
+\subsection{Common frame}
+Let $e(\cdot)$ map a text to a unit vector. Each relation is split into an \emph{affinity} $A(a,b)=\max(0,\cos(e(a),e(b)))$, the same in all conditions, and a \emph{polarity} $P(a,b)\in[-1,1]$, the only part that varies. As in the research plan,
+\begin{equation}
+S(b)=1+\sum_{a}\rho(a)\,A(a,b)\max(P(a,b),0),\qquad
+K(b)=\sum_{a}\rho(a)\,\lambda^{[t_a\le t_b]}A(a,b)\max(-P(a,b),0),
+\end{equation}
+with the leading 1 and the discount $\lambda$ of older evidence from Study 1. Polarity says that two blocks disagree, not which one is right: that is decided by $\rho$ and $\lambda$.
+
+$P$ is computed only for \emph{candidate pairs}, those with $A\geq\tau_A$ (same topic). All five methods receive the same pairs. Each raw score $s$ of M1 to M4 is turned into a polarity by a one-dimensional logistic calibration fitted on the development split, $P=2\sigma(\alpha s+\gamma)-1$, and $|P|<\tau_P$ is treated as no relation. The sign of $\alpha$ is fixed there and never on test data.
+
+\subsection{M1 --- Non-additivity of the joint embedding}
+Embed $a$, $b$ and the concatenation $a\oplus b$. The embedder is a transformer, so its attention crosses the two texts when it reads them together. The hypothesis is that contradiction moves the joint vector further from the mean of the two than agreement does:
+\begin{equation}
+s_1(a,b)=\cos\!\Big(e(a\oplus b),\;\tfrac{e(a)+e(b)}{2}\Big),\quad\text{averaged over } a\oplus b \text{ and } b\oplus a .
+\end{equation}
+Low $s_1$ indicates contrast. Cost: the joint embeddings, one call per pair and order, only for candidate pairs. The pilot used one order; averaging both is an addition of this protocol.
+
+\subsection{M2 --- Embedding per claim}
+A value is about one token in a block of a hundred, so it hardly moves the block's vector. Blocks are split into short claims, and the topic is removed before comparing. With $\mu_{T}$ the centroid of the topic cluster,
+\begin{equation}
+s_2(p,q)=\cos\big(e(p)-\mu_{T(p)},\;e(q)-\mu_{T(q)}\big),\qquad p\in a,\;q\in b .
+\end{equation}
+The block-level score is that of the claim pair with the highest affinity \pend{3}. Splitting uses rules, without calls to an LLM. Cost: one embedding per claim.
+
+\subsection{M3 --- Learned bilinear form}
+A function trained once, offline, and then frozen:
+\begin{equation}
+s_3(a,b)=\sigma\big(e(a)^{\top}W\,e(b)\big)\quad\text{or}\quad \sigma\big(w^{\top}[u,v,|u-v|,u\odot v]+\gamma\big),\;\; u=e(a),\,v=e(b).
+\end{equation}
+The second form follows sentence encoders trained on NLI~\cite{conneau2017infersent,reimers2019sbert}. Training data: MNLI~\cite{williams2018mnli} plus generated numeric contradictions, with \emph{no} pair from the pilot or the evaluation repositories. Neutral pairs are used as a third class \pend{4}. $W$ defines a polarity metric over the space. The expectation that a head over frozen embeddings reaches about 80\% on SNLI~\cite{bowman2015snli} has no source in the project files \todo{verificar}. Cost: no extra embedding.
+
+\subsection{M4 --- Token-to-token alignment}
+With a multi-vector embedder in the style of ColBERT~\cite{khattab2020colbert}, $a$ and $b$ become token vectors $\{x_i\}$ and $\{y_j\}$, and $m_i=\max_j \cos(x_i,y_j)$ is how well token $i$ is matched. Contrast is high similarity in most tokens with a few positions that match badly: same subject, different value. With $\bar m_{\text{low}}$ the mean over the fraction $q$ of worst-matched tokens and $\bar m_{\text{high}}$ the mean over the others,
+\begin{equation}
+s_4(a,b)=-\big(\bar m_{\text{high}}-\bar m_{\text{low}}\big),\quad\text{averaged over } a\to b \text{ and } b\to a .
+\end{equation}
+This formula is a proposal of this protocol \pend{3}. Cost: one embedding per block, with one vector stored per token. The model is to be chosen \pend{2}.
+
+\subsection{M5 --- Baseline: the LLM provider classifies}
+The provider's model receives the numbered blocks and the list of candidate pairs, and returns, in a fixed JSON schema, which block supports and which contrasts which, or neither: $P\in\{1,-1,0\}$. The prompt is frozen on the development split, and unparsable output counts as no relation. Input and output tokens of these calls are \emph{added to the cost of the condition}. The model and whether it also returns a graded confidence are open \pend{5}.
+
+\begin{table}[H]\centering\small
+\caption{Summary of the five sources of contrast.}
+\begin{tabularx}{\textwidth}{l X l l l}
+\toprule
+ & Source of polarity & Unit & Fitted on & Uses LLM tokens \\
+\midrule
+M1 & distance of the joint vector to the mean & block & calibration only & no \\
+M2 & residual after removing the topic & claim & calibration only & no \\
+M3 & learned bilinear form or small head & block & NLI, outside the task & no \\
+M4 & badly matched positions among matched tokens & token & calibration only & no \\
+M5 & classification by the provider's LLM & block & prompt only & yes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Part A --- Intrinsic evaluation of the contrast}
+\subsection{Data}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+Set & Pairs & Gold label \\
+\midrule
+I1 Synthetic & Pilot generator, digits and paraphrase conditions, plus value types and units held out from any fitting & Known by construction \\
+I2 Repository history & Pairs of texts from the history of real repositories, such as a commit and its revert (contrast) or its follow-up (support); \texttt{aws-cdk} is the candidate raised in the pilot \todo{verificar: extraction script reported, not yet run} & Version control, checked by the researcher on a random sample \\
+I3 NLI & Held-out MNLI pairs, plus numeric contradictions & Dataset labels; entailment as support \\
+I4 Trajectories & Candidate pairs from the logs of full-history runs on SWE-bench development tasks & Deterministic rules of Study 1 (versions of a file, runs of a test), and a hand-labelled sample \pend{7} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Pairs whose two texts are identical are reported apart: they are string identity, not meaning. Splits are by episode, repository or trajectory, never by pair.
+
+\subsection{Measures}
+\textbf{Primary:} AUC of support vs.\ contrast. \textbf{Secondary:} AUC of contrast vs.\ all other candidate pairs, including unrelated ones, which is the situation the agent faces; precision and recall of contrast at the frozen threshold; AUC by value type and by set; time, embedding calls and tokens per 1{,}000 pairs. If M5 returns only labels, its AUC is that of a single operating point, and the comparison with M1 to M4 is also reported as recall at the precision of M5. \textbf{Reference rows:} block cosine, source pair only, NLI cross-encoder, and the head on isolated values (Table~\ref{tab:pilot}).
+
+\section{Part B --- Effect on the agent}
+\subsection{Design}
+The design is the within-task design of Study 1: same agent, model, tools, budget and tasks in every condition, with only the source of contrast changed. The five sources replace the contrast relation used by condition C5 (weighted forgetting plus contraction). Everything else in C5 stays as frozen in Study 1. Two conditions of Study 1 are proposed as references \pend{1}: \textbf{C4b}, the same policy without contraction, shows what contrast adds at all; and \textbf{C5} with its deterministic rules shows what a nearly exact network gives.
+
+\textbf{Tasks.} The issue suite of Study 1, a subset of SWE-bench Verified~\cite{jimenez2024swebench,openai2024swebenchverified}: 50 development and 150 test tasks planned, 3 runs per task and condition, moderate budget (50\% of the median peak context). The five methods then need $5\times150\times3=2{,}250$ test runs, and the two references 900 more unless the runs of Study 1 can be reused.
+
+\textbf{Limit of SWE-bench for this question.} Study 1 records that SWE-bench tasks rarely change requirements during the task, and for that reason tests its contraction hypothesis (H4) on the merge-request suite. In SWE-bench, contrast comes mostly from files the agent itself edited after reading. A null result there could mean that the methods are equal or that there was little contrast to find. The number of contrast pairs per trajectory is therefore measured on the development split \emph{before} the test runs, and the merge-request suite of Study 1 is proposed as a second suite \pend{1}.
+
+\textbf{Studies 2 and 3.} The same polarity also feeds selection (Study 2) and memory revision (Study 3). Their designs do not run on SWE-bench Verified as the main suite, so plugging the five sources into them is left as an extension \pend{1}.
+
+\subsection{Measures}
+\textbf{Primary:} task success (hidden tests pass) and total tokens processed, including those spent on M5. \textbf{Secondary:} monetary cost with cached tokens reported apart, embedding calls and added latency, actions on stale beliefs, re-read rate, blocks removed by contraction, and share of them that were still valid.
+
+\section{Analysis}
+\begin{table}[H]\centering\small
+\caption{Confirmatory tests.}
+\begin{tabularx}{\textwidth}{l X l X}
+\toprule
+ & Comparison & Data & Test \\
+\midrule
+S4-H1 & each of M1 to M4 against 0.85 & I1 (paraphrase), I2 & lower one-sided confidence bound of the AUC $\geq0.85$ on both sets \\
+S4-H2 & M3 $-$ M1, M3 $-$ M2 & I1, I2 & paired bootstrap of the AUC difference \\
+S4-H3 & M4 $-$ M1, M4 $-$ M2 & I1, I2 & paired bootstrap of the AUC difference \\
+S4-H4 & best of M1 to M4 vs.\ M5, success & SWE-bench test & non-inferiority, paired bootstrap over tasks, margin $\delta$ \\
+S4-H5 & best of M1 to M4 vs.\ M5, log tokens & SWE-bench test & paired bootstrap over tasks \\
+\bottomrule
+\end{tabularx}
+\end{table}
+The bootstrap resamples whole episodes, groups of related commits or tasks, never single pairs, with 10{,}000 resamples~\cite{efron1993bootstrap}; the Wilcoxon signed-rank test~\cite{wilcoxon1945individual} is confirmatory for S4-H4 and S4-H5. Holm's correction~\cite{holm1979simple} is applied at $\alpha=0.05$ within each part. S4-H2 and S4-H3 are supported only if the method wins both comparisons on both sets. All other contrasts between the five conditions are reported with effect sizes and intervals, without claims of significance. For RQ4, the AUC on I4 is plotted against task success and tokens. The number of test tasks is confirmed by a power analysis on development runs; if it is not affordable, the minimum detectable effect is reported.
+
+\section{Threats to validity}
+\begin{itemize}
+\item \textbf{Little contrast in SWE-bench.} Measured before the test runs; second suite proposed.
+\item \textbf{Shortcuts.} A learned method can guess from the source or the template. M3 is trained outside the task, and the source-only floor is always reported.
+\item \textbf{NLI is not DBR.} Entailment is directed and support in DBR is a justification; M1, M2 and M4 are symmetric and measure agreement. MNLI texts are not code. Results on I2 and I4 weigh more than on I3.
+\item \textbf{Paraphrase in M4.} A badly matched token can be a different wording and not a different value. The paraphrase condition measures this.
+\item \textbf{Rule-made gold in I4.} The rules mark two versions of a file as contrast even when the part that matters did not change; hence the hand-labelled sample.
+\item \textbf{One embedder, one provider.} At least two single-vector embedders in Part A \pend{2}; model versions and dates recorded.
+\item \textbf{Contamination.} SWE-bench tasks are public. This affects all conditions alike, as in Study 1.
+\end{itemize}
+
+\section{Decisions left to the researcher}\label{sec:decisions}
+Suggestions are the protocol's, not decisions already made.
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+ & Decision & Suggestion \\
+\midrule
+D1 & Scope of Part B: SWE-bench only, or also the merge-request suite and Studies 2 and 3; references C4b and C5 or only the five methods & SWE-bench and merge-request suites, with both references; Studies 2 and 3 later \\
+D2 & Embedders: second single-vector model and multi-vector model for M4 & Keep \texttt{nomic-embed-text} for continuity; choose the others after checking licence and context length \\
+D3 & How a block is split into claims, how claim scores become a block score, and the formula of M4 & As written; compare alternatives on development data only \\
+D4 & Form of M3 (bilinear or head), and use of the neutral class & Fit both, keep the better one on development data; use neutral pairs \\
+D5 & Model of M5 (the agent's or a smaller one), and labels or graded confidence & The agent's model, with confidence, so that an AUC can be computed \\
+D6 & Margin $\delta$ of S4-H4 and threshold 0.85 of S4-H1 & Keep 0.03 (Study 1) and 0.85 (research plan) \\
+D7 & Size of the hand-labelled samples and a second annotator & Set after counting the pairs available in I2 and I4 \\
+D8 & Whether to test that importance also comes from the cosine, as the problem statement assumes & Add it to Part A as a secondary check \\
+D9 & Whether all five go to Part B, or only those above a minimum AUC in Part A & All five, as proposed; reconsider M1 if it stays at chance on real text \\
+D10 & Whether the head on isolated values (0.965) enters Part B as a sixth condition & Reference in Part A only, unless it holds on unseen value types \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Execution checklist}
+\begin{enumerate}
+\item Settle D1 to D10; check the item marked for verification in M3; freeze this protocol with the date.
+\item Build I1 with held-out types and I2 from repository history; validate a sample of the gold.
+\item Train and freeze M3 on data outside the task; choose the multi-vector model of M4; freeze the prompt of M5.
+\item Run full history on the SWE-bench development tasks; count contrast pairs; build I4.
+\item Part A: fit calibrations on development data, run the five methods once on test data, test S4-H1 to S4-H3.
+\item Part B: plug the five sources into C5, run the test tasks interleaved, test S4-H4 and S4-H5.
+\item Relate both parts (RQ4); release code, pairs and logs.
+\end{enumerate}
+
+\bibliographystyle{plainnat}
+\small\bibliography{refs}
+\end{document}
