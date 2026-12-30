@@ -5,15 +5,18 @@ Tier B: Lite tasks without an annotation whose reference patch touches one file,
         with at most --max-lines changed lines (default: the median of tier A).
 Tasks are ranked within tier and repository by changed lines, then by id. The pilot takes the
 first tasks of tier A round-robin over repositories, so that every repository is represented.
+The tuning split is the pilot plus tasks drawn at random with SPLIT_SEED; the rest is the test split.
 """
 import argparse
 import csv
+import random
 import statistics
 from collections import defaultdict
 
 from datasets import load_dataset
 
 DATASET = "SWE-bench/SWE-bench_Lite"
+SPLIT_SEED = 2026
 REVISION = "b0dde1093fe417d83b7184254edf8199c1f0dff5"
 
 
@@ -31,6 +34,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-lines", type=int)
     ap.add_argument("--pilot", type=int, default=12)
+    ap.add_argument("--tuning", type=int, default=27, help="size of the tuning split, pilot included")
     ap.add_argument("--out", default="tasks.csv")
     a = ap.parse_args()
     rows = [{"instance_id": r["instance_id"], "repo": r["repo"], "difficulty": r["difficulty"],
@@ -56,9 +60,13 @@ def main():
                 pilot.append(queues[repo].pop(0)["instance_id"])
     for r in pool:
         r["pilot"] = int(r["instance_id"] in pilot)
+    rest = sorted(r["instance_id"] for r in pool if not r["pilot"])
+    tuning = set(pilot) | set(random.Random(SPLIT_SEED).sample(rest, a.tuning - len(pilot)))
+    for r in pool:
+        r["split"] = "tuning" if r["instance_id"] in tuning else "test"
     with open(a.out, "w", newline="\n", encoding="utf-8") as f:
         w = csv.DictWriter(f, ["instance_id", "repo", "tier", "difficulty", "files", "hunks", "changed",
-                               "issue_chars", "pilot"], lineterminator="\n")
+                               "issue_chars", "pilot", "split"], lineterminator="\n")
         w.writeheader()
         w.writerows(pool)
     print("tier A", sum(r["tier"] == "A" for r in pool), "tier B", sum(r["tier"] == "B" for r in pool))

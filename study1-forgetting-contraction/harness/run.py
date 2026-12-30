@@ -1,6 +1,6 @@
 """Run tasks under one condition with a local model and collect predictions.
 
-Example: python run.py --run-id c1-pilot --model llama3.1:8b --pilot
+Example: python run.py --run-id c1-pilot --pilot --repeats 3
 """
 import argparse
 import csv
@@ -18,17 +18,17 @@ HERE = Path(__file__).parent
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-id", required=True)
-    ap.add_argument("--model", default="llama3.1:8b")
+    ap.add_argument("--model", default="qwen3.5:4b")
     ap.add_argument("--condition", choices=["C1", "C2"], default="C1")
     ap.add_argument("--budget", type=int, help="token budget B, for C2")
     ap.add_argument("--tasks", nargs="*", help="instance ids")
     ap.add_argument("--pilot", action="store_true", help="the pilot tasks of tasks.csv")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--max-steps", type=int, default=30)
-    ap.add_argument("--num-ctx", type=int, default=16384)
+    ap.add_argument("--num-ctx", type=int, default=65536)
     ap.add_argument("--num-predict", type=int, default=768)
     ap.add_argument("--temperature", type=float, default=0.2)
-    ap.add_argument("--no-think", action="store_true", help="turn off the reasoning phase of a reasoning model")
+    ap.add_argument("--think", action="store_true", help="turn on the reasoning phase of a reasoning model")
     a = ap.parse_args()
     if a.condition == "C2" and not a.budget:
         ap.error("C2 needs --budget")
@@ -50,7 +50,7 @@ def main():
                        "top_p": 0.9, "seed": seed}
             try:
                 summary, patch = agent.run_task(data[iid], policy, a.model, options, a.max_steps, log,
-                                                think=False if a.no_think else None)
+                                                think=a.think)
             except (subprocess.SubprocessError, OSError) as e:   # keep the batch going; the task is rerun next time
                 print(iid, "FAILED", repr(e)[:300], flush=True)
                 continue

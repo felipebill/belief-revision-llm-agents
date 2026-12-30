@@ -19,7 +19,7 @@ import numpy as np
 HERE = Path(__file__).parent
 Z = NormalDist()
 POOLS = {"tier A": 45, "tiers A+B": 103, "SWE-bench Lite": 300}
-MARGIN = 0.03
+MARGIN = 0.05
 ALPHAS = {"0.05 (single test)": 0.05, "0.05/6 (first Holm step)": 0.05 / 6}
 
 
@@ -97,7 +97,7 @@ def main():
     lines += ["", "What the available tasks can decide. The detectable difference is the smallest true gain, in percentage "
               "points, found with 80% power by a superiority test; the power is that of the non-inferiority test "
               "(paired bootstrap, simulated).", "",
-              "| resolve rate | tasks | runs | detectable difference, alpha = 0.05 | alpha = 0.05/6 | power, margin 0.03, "
+              f"| resolve rate | tasks | runs | detectable difference, alpha = 0.05 | alpha = 0.05/6 | power, margin {MARGIN}, "
               "alpha 0.05 |", "|---|---|---|---|---|---|"]
     for rate, w, src in scenarios:
         for name, n in POOLS.items():
