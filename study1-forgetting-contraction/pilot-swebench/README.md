@@ -54,6 +54,25 @@ The test split has 76 tasks. With 10 runs each, the non-inferiority test has 88%
 At 27 s per run, 76 tasks, 10 runs and 7 conditions take about 40 hours of GPU. Conditions that write
 summaries will take longer.
 
+## All tuning tasks (C1)
+
+The 15 other tuning tasks were run in the same way (window of 65,536 tokens, three runs each). Their reference
+patches all pass. Together with the 11 pilot tasks (`c1-tuning26.csv`, `power-c1-tuning26.md`):
+
+| | 11 pilot tasks | 15 other tasks | 26 tasks |
+|---|---|---|---|
+| Runs solved | 11 of 33 (33%) | 14 of 45 (31%) | 25 of 78 (32%, 95% interval 19% to 46%) |
+| Tasks solved at least once | 6 | 9 | 15 |
+| Median peak context (tokens) | 6,227 | 6,278 | 6,253 |
+| Runs above 6,000 tokens | 17 | 25 | 42 (54%) |
+
+The resolve rate holds on tasks that were not used to choose the model. The variance between repeats is higher than
+in the pilot (0.141 against 0.121), so the 76 test tasks with 10 runs give less power than first computed: 83% at
+alpha 0.05 and 58% at 0.05/6, and detectable gains of 4.8 and 6.2 points.
+
+About 25% of the actions in these logs (304 of 1,197 when 75 of the 78 runs were done) were rejected as invalid.
+In 231 of them the model wrote a command such as `grep` directly after `ACTION:`.
+
 ## Limits
 
 - 11 tasks: the rates and the variance are rough, and the tasks have the smallest patches of the pool, so the
