@@ -85,7 +85,7 @@ RQ4 & Is the intrinsic quality of the contrast a good predictor of its effect on
 \end{tabularx}
 \end{table}
 
-The hypotheses are numbered within the study; S4-H1 refines H6 of the research plan.
+The hypotheses are numbered within the study.
 \begin{itemize}
 \item \textbf{S4-H1 (existence).} At least one of M1 to M4 separates support from contrast with AUC $\geq 0.85$ on paraphrased pairs and on real repository text.
 \item \textbf{S4-H2 (supervision).} M3, trained only on data outside the task, has a higher AUC than M1 and than M2.
@@ -97,7 +97,7 @@ The hypotheses are numbered within the study; S4-H1 refines H6 of the research p
 
 \section{The five sources of contrast}\label{sec:methods}
 \subsection{Common frame}
-Let $e(\cdot)$ map a text to a unit vector. Each relation is split into an \emph{affinity} $A(a,b)=\max(0,\cos(e(a),e(b)))$, the same in all conditions, and a \emph{polarity} $P(a,b)\in[-1,1]$, the only part that varies. As in the research plan,
+Let $e(\cdot)$ map a text to a unit vector. Each relation is split into an \emph{affinity} $A(a,b)=\max(0,\cos(e(a),e(b)))$, the same in all conditions, and a \emph{polarity} $P(a,b)\in[-1,1]$, the only part that varies. Extending the credibility of Study 1 to graded relations,
 \begin{equation}
 S(b)=1+\sum_{a}\rho(a)\,A(a,b)\max(P(a,b),0),\qquad
 K(b)=\sum_{a}\rho(a)\,\lambda^{[t_a\le t_b]}A(a,b)\max(-P(a,b),0),
@@ -225,7 +225,7 @@ D2 & Embedders: second single-vector model and multi-vector model for M4 & Keep 
 D3 & How a block is split into claims, how claim scores become a block score, and the formula of M4 & As written; compare alternatives on development data only \\
 D4 & Form of M3 (bilinear or head), and use of the neutral class & Fit both, keep the better one on development data; use neutral pairs \\
 D5 & Model of M5 (the agent's or a smaller one), and labels or graded confidence & The agent's model, with confidence, so that an AUC can be computed \\
-D6 & Margin $\delta$ of S4-H4 and threshold 0.85 of S4-H1 & Keep 0.03 (Study 1) and 0.85 (research plan) \\
+D6 & Margin $\delta$ of S4-H4 and threshold 0.85 of S4-H1 & Keep 0.03 (Study 1) and 0.85 \\
 D7 & Size of the hand-labelled samples and a second annotator & Set after counting the pairs available in I2 and I4 \\
 D8 & Whether to test that importance also comes from the cosine, as the problem statement assumes & Add it to Part A as a secondary check \\
 D9 & Whether all five go to Part B, or only those above a minimum AUC in Part A & All five, as proposed; reconsider M1 if it stays at chance on real text \\
