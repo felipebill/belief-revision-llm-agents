@@ -1,0 +1,342 @@
+{
+ "budgets": {
+  "moderate": 41646.25,
+  "tight": 20823.125
+ },
+ "median_peak": 83292.5,
+ "params": {
+  "full": {},
+  "random": {},
+  "oldest": {},
+  "supersede": {},
+  "decay": {
+   "tau": 5
+  },
+  "uniform": {
+   "theta_r": 0.0,
+   "theta_i": 0.1
+  },
+  "weighted": {
+   "theta_r": 0.0,
+   "theta_i": 0.1,
+   "w_s": 0.1
+  },
+  "dbr": {
+   "theta_r": 0.0,
+   "theta_i": 0.1,
+   "w_s": 0.1,
+   "lam": 0.0,
+   "theta_c": 0.6
+  }
+ },
+ "tuning_log": [
+  {
+   "policy": "random",
+   "params": {},
+   "answerable": 0.4681,
+   "tokens_processed": 2324710
+  },
+  {
+   "policy": "oldest",
+   "params": {},
+   "answerable": 0.586,
+   "tokens_processed": 2324642
+  },
+  {
+   "policy": "supersede",
+   "params": {},
+   "answerable": 0.7352,
+   "tokens_processed": 2144289
+  },
+  {
+   "policy": "decay",
+   "params": {
+    "tau": 5
+   },
+   "answerable": 0.5944,
+   "tokens_processed": 2331322
+  },
+  {
+   "policy": "decay",
+   "params": {
+    "tau": 10
+   },
+   "answerable": 0.5837,
+   "tokens_processed": 2328571
+  },
+  {
+   "policy": "decay",
+   "params": {
+    "tau": 20
+   },
+   "answerable": 0.5641,
+   "tokens_processed": 2320525
+  },
+  {
+   "policy": "decay",
+   "params": {
+    "tau": 40
+   },
+   "answerable": 0.5038,
+   "tokens_processed": 2320883
+  },
+  {
+   "policy": "uniform",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.02
+   },
+   "answerable": 0.5078,
+   "tokens_processed": 1907247
+  },
+  {
+   "policy": "uniform",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1
+   },
+   "answerable": 0.5078,
+   "tokens_processed": 1902770
+  },
+  {
+   "policy": "uniform",
+   "params": {
+    "theta_r": 0.2,
+    "theta_i": 0.02
+   },
+   "answerable": 0.3491,
+   "tokens_processed": 933917
+  },
+  {
+   "policy": "uniform",
+   "params": {
+    "theta_r": 0.2,
+    "theta_i": 0.1
+   },
+   "answerable": 0.321,
+   "tokens_processed": 911045
+  },
+  {
+   "policy": "weighted",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.1
+   },
+   "answerable": 0.5118,
+   "tokens_processed": 1913349
+  },
+  {
+   "policy": "weighted",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.2
+   },
+   "answerable": 0.5118,
+   "tokens_processed": 1913349
+  },
+  {
+   "policy": "weighted",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.35
+   },
+   "answerable": 0.5118,
+   "tokens_processed": 1913349
+  },
+  {
+   "policy": "weighted",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.5
+   },
+   "answerable": 0.5118,
+   "tokens_processed": 1913349
+  },
+  {
+   "policy": "dbr",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.1,
+    "lam": 0.0,
+    "theta_c": 0.4
+   },
+   "answerable": 0.627,
+   "tokens_processed": 1591089
+  },
+  {
+   "policy": "dbr",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.1,
+    "lam": 0.0,
+    "theta_c": 0.6
+   },
+   "answerable": 0.9119,
+   "tokens_processed": 1309590
+  },
+  {
+   "policy": "dbr",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.1,
+    "lam": 0.5,
+    "theta_c": 0.4
+   },
+   "answerable": 0.6294,
+   "tokens_processed": 1574355
+  },
+  {
+   "policy": "dbr",
+   "params": {
+    "theta_r": 0.0,
+    "theta_i": 0.1,
+    "w_s": 0.1,
+    "lam": 0.5,
+    "theta_c": 0.6
+   },
+   "answerable": 0.8955,
+   "tokens_processed": 1347983
+  }
+ ],
+ "tune_seeds": [
+  1000,
+  1001,
+  1002,
+  1003,
+  1004,
+  1005,
+  1006,
+  1007,
+  1008,
+  1009,
+  1010,
+  1011,
+  1012,
+  1013,
+  1014,
+  1015,
+  1016,
+  1017,
+  1018,
+  1019,
+  1020,
+  1021,
+  1022,
+  1023,
+  1024,
+  1025,
+  1026,
+  1027,
+  1028,
+  1029
+ ],
+ "test_seeds": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+  31,
+  32,
+  33,
+  34,
+  35,
+  36,
+  37,
+  38,
+  39,
+  40,
+  41,
+  42,
+  43,
+  44,
+  45,
+  46,
+  47,
+  48,
+  49,
+  50,
+  51,
+  52,
+  53,
+  54,
+  55,
+  56,
+  57,
+  58,
+  59,
+  60,
+  61,
+  62,
+  63,
+  64,
+  65,
+  66,
+  67,
+  68,
+  69,
+  70,
+  71,
+  72,
+  73,
+  74,
+  75,
+  76,
+  77,
+  78,
+  79,
+  80,
+  81,
+  82,
+  83,
+  84,
+  85,
+  86,
+  87,
+  88,
+  89,
+  90,
+  91,
+  92,
+  93,
+  94,
+  95,
+  96,
+  97,
+  98,
+  99
+ ]
+}

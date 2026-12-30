@@ -1,0 +1,19 @@
+\begin{table}[H]
+\caption{\label{tab:pilot} Pilot without LLM: moderate budget, exact extraction, 100 synthetic episodes (mean and 95\% bootstrap CI).}
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Policy & Useful retained (\%) & Obsolete removed (\%) & Answerable (\%) & Tokens ($\times$C1) \\
+\midrule
+Full history (C1) & 100.0 [100.0, 100.0] & 0.0 [0.0, 0.0] & 52.6 [50.3, 55.0] & 1.00 [1.00, 1.00] \\
+Random & 65.5 [63.4, 67.8] & 67.8 [65.3, 70.2] & 48.5 [46.4, 50.6] & 0.66 [0.65, 0.68] \\
+Drop oldest (C2) & 73.3 [71.1, 75.3] & 75.0 [72.4, 77.6] & 56.7 [54.5, 59.0] & 0.67 [0.65, 0.68] \\
+Supersession filter + drop oldest & 76.4 [74.0, 78.8] & 91.2 [89.7, 92.6] & 72.8 [70.9, 74.9] & 0.62 [0.61, 0.63] \\
+Time decay & 72.9 [70.7, 75.1] & 74.4 [71.9, 76.8] & 57.7 [55.4, 60.0] & 0.67 [0.65, 0.68] \\
+Forgetting, uniform (C4a) & 89.2 [86.7, 91.5] & 41.0 [37.0, 45.0] & 52.7 [50.3, 55.0] & 0.55 [0.54, 0.56] \\
+Forgetting, weighted (C4b) & 89.9 [87.4, 92.1] & 34.9 [31.6, 38.3] & 51.6 [49.3, 53.9] & 0.55 [0.54, 0.56] \\
+DBR: forgetting + contraction (C5) & 99.3 [98.5, 100.0] & 95.8 [95.0, 96.6] & 90.7 [89.3, 92.0] & 0.39 [0.37, 0.40] \\
+\bottomrule
+\end{tabular}
+\fonte{Author's own}
+\end{table}
