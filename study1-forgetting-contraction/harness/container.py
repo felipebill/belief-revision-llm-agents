@@ -72,9 +72,10 @@ class Container:
             return "Error: " + clip(text, 500)
         n = text.count(old_str) if old_str else 0
         if n != 1:
-            return f"Error: old_str occurs {n} times in {path}; it must occur exactly once. No change was made."
+            hint = "Copy the current lines from a view." if n == 0 else "Include the lines around it so that it is unique."
+            return f"Error: OLD occurs {n} times in {path}; it must occur exactly once. {hint} No change was made."
         if old_str == new_str:
-            return "Error: old_str and new_str are equal. No change was made."
+            return "Error: OLD and NEW are equal. No change was made."
         new = text.replace(old_str, new_str)
         if full.endswith(".py"):
             try:

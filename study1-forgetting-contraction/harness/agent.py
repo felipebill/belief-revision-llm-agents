@@ -28,18 +28,21 @@ LINE: 1
 
 ACTION: edit
 PATH: path/of/file.py
-<<<<<<< SEARCH
+OLD:
+```
     if value == None:
         return default
-=======
+```
+NEW:
+```
     if value is None:
         return default
->>>>>>> REPLACE
+```
 
 ACTION: submit
 
-A view shows 100 lines from LINE. In an edit, SEARCH holds the few current lines to change, copied exactly with
-their indentation, and must occur exactly once in the file; after ======= come the new lines that replace them.
+A view shows 100 lines from LINE. In an edit, OLD holds the few current lines to change, copied exactly with
+their indentation, and must occur exactly once in the file; NEW holds the lines that replace them.
 Procedure: locate the code, view it, make a minimal edit to the source (not to the tests), check it, submit.
 Stop after one action and wait for its result. If an action fails, do not repeat it unchanged; try something else."""
 
@@ -74,9 +77,9 @@ def parse_action(text):
     if tool == "view":
         line = re.search(r"LINE:\s*(\d+)", rest)
         return tool, {**args, "start_line": int(line.group(1)) if line else 1}
-    block = re.search(r"<{5,} ?SEARCH\n(.*?)\n?={5,}\n(.*?)\n?>{5,} ?REPLACE", rest, re.S)
+    block = re.search(r"OLD:\s*?\n?```[a-z]*\n(.*?)\n?```\s*NEW:\s*?\n?```[a-z]*\n(.*?)\n?```", rest, re.S)
     if not block:
-        raise ValueError("edit needs the lines <<<<<<< SEARCH, =======, >>>>>>> REPLACE, all three")
+        raise ValueError("edit needs OLD: and NEW:, each followed by code between ``` lines")
     return tool, {**args, "old_str": block.group(1), "new_str": block.group(2)}
 
 

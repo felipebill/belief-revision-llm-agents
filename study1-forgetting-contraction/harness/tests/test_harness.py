@@ -79,13 +79,13 @@ class Tools(unittest.TestCase):
 
 class Actions(unittest.TestCase):
     def test_edit_keeps_backslashes_and_indentation(self):
-        tool, args = parse_action("Fix it.\nACTION: edit\nPATH: a.py\n<<<<<<< SEARCH\n    r'^\\w+$'\n=======\n"
-                                  "    r'^\\w+\\Z'\n>>>>>>> REPLACE\n")
+        tool, args = parse_action("Fix it.\nACTION: edit\nPATH: a.py\nOLD:\n```\n    r'^\\w+$'\n```\nNEW:\n```python\n"
+                                  "    r'^\\w+\\Z'\n```\n")
         self.assertEqual((tool, args), ("edit", {"path": "a.py", "old_str": "    r'^\\w+$'",
                                                  "new_str": "    r'^\\w+\\Z'"}))
 
     def test_edit_can_delete_lines(self):
-        _, args = parse_action("ACTION: edit\nPATH: a.py\n<<<<<<< SEARCH\nx = 1\n=======\n>>>>>>> REPLACE")
+        _, args = parse_action("ACTION: edit\nPATH: a.py\nOLD:\n```\nx = 1\n```\nNEW:\n```python\n```")
         self.assertEqual(args["new_str"], "")
 
     def test_shell_view_submit(self):
