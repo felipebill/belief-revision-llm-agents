@@ -24,10 +24,10 @@ Docker, Ollama and Python 3.13. The server needs `OLLAMA_FLASH_ATTENTION=1` and 
     ollama pull llama3.1:8b
     python select_tasks.py
     python evaluate.py --gold --tasks django__django-11179     # check an image with the reference patch
-    python run.py --run-id c1-llama3.1-8b --pilot --repeats 3
-    python evaluate.py --run-id c1-llama3.1-8b
-    python summarize.py --run-id c1-llama3.1-8b --out ../pilot-swebench
-    python power.py --run-id c1-llama3.1-8b --out ../pilot-swebench/power.md
+    python run.py --run-id c1-final-llama3.1-8b --pilot --repeats 3
+    python evaluate.py --run-id c1-final-llama3.1-8b
+    python summarize.py --run-id c1-final-llama3.1-8b --out ../pilot-swebench
+    python power.py --run-id c1-final-llama3.1-8b --out ../pilot-swebench/power.md
     python -m unittest discover tests
 
 Each evaluation image is about 4.2 GB on disk (1.1 GB to download) and shares layers with images of the same
