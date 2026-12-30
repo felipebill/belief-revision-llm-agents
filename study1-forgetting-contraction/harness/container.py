@@ -100,6 +100,13 @@ class Container:
                             self.base], capture_output=True, timeout=120)
         return p.stdout.decode("utf-8", "replace")
 
+    def changes(self):
+        """Hash of every file that differs from the starting commit, to find what a tool call changed."""
+        script = ('{ git diff --name-only -z "$1"; git ls-files -o --exclude-standard -z; } | sort -zu | '
+                  'while IFS= read -r -d "" f; do [ -f "$f" ] && sha1sum "$f" || echo "gone  $f"; done')
+        out = self._exec(["bash", "-c", script, "bash", self.base])[1]
+        return {l.split("  ", 1)[1]: l.split("  ", 1)[0] for l in out.splitlines() if "  " in l}
+
     def run(self, tool, args):
         try:
             return {"shell": self.shell, "view": self.view, "edit": self.edit}[tool](**args)

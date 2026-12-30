@@ -11,7 +11,7 @@ import time
 
 import ollama_client
 from container import Container
-from policies import Block, estimate, remove
+from policies import Block, estimate, messages
 
 SYSTEM = """You are a software engineer. You fix one issue in the Python repository at /testbed.
 
@@ -84,6 +84,15 @@ def parse_action(text):
     return tool, {**args, "old_str": block.group(1), "new_str": block.group(2)}
 
 
+def split_reply(text):
+    """Text the model wrote before its action, and the action."""
+    at = text.find("ACTION:")
+    if at < 0:
+        return text, ""
+    at = text.rfind("\n", 0, at) + 1
+    return (text[:at], text[at:]) if text[:at].strip() else ("", text)
+
+
 def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, think=None):
     """Run one task. Returns the summary; writes one JSON event per line to log_path."""
     t0 = time.time()
@@ -94,35 +103,62 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
 
         blocks = []
 
-        def add(step, kind, role, content, call=""):
+        def add(step, kind, role, content, call="", msg=None, at=None):
             b = Block(len(blocks), step, kind, role, content, call, estimate(content))
-            blocks.append(b)
-            log("block", id=b.id, step=step, kind=kind, role=role, call=call, content=content)
+            b.msg = b.id if msg is None else msg
+            blocks.insert(len(blocks) if at is None else at, b)
+            log("block", id=b.id, step=step, kind=kind, role=role, call=call, msg=b.msg, content=content)
+            return b
 
-        log("start", instance_id=task["instance_id"], condition=policy.name, options=options,
+        log("start", instance_id=task["instance_id"], condition=policy.name, policy=policy.params(), options=options,
             max_steps=max_steps, think=think, base_commit=task["base_commit"], server=ollama_client.describe(model))
         add(0, "system", "system", SYSTEM)
-        add(0, "task", "user", TASK.format(repo=task["repo"], issue=task["problem_statement"]))
+        policy.start(add(0, "task", "user", TASK.format(repo=task["repo"], issue=task["problem_statement"])),
+                     task["problem_statement"])
 
         status, last, repeats, peak, invalid = "max_steps", None, 0, 0, 0
         totals = {"prompt_tokens": 0, "cached_tokens": 0, "evaluated_tokens": 0, "output_tokens": 0, "wall_s": 0.0}
-        step = 0
+        policy_tokens, removals = {"summary": 0, "extraction": 0}, {}
+        step, files = 0, {}
+
+        def ask(prompt, purpose, num_predict, schema=None):
+            """A request made by the policy, charged to the run."""
+            opts = {**options, "seed": options["seed"] * 1000 + 500 + step, "num_predict": num_predict}
+            try:
+                text, usage = ollama_client.chat(model, prompt, opts, think, schema)
+            except RuntimeError as e:   # the policy does nothing; the next agent request decides the outcome
+                log("error", step=step, purpose=purpose, message=str(e))
+                return "", None
+            log("policy_request", step=step, purpose=purpose, reply=text, **usage)
+            for k in totals:
+                totals[k] += usage[k] or 0
+            policy_tokens[purpose] += usage["prompt_tokens"] + usage["output_tokens"]
+            return text, usage
+
+        def finish_step(size):
+            """The policy acts on the context the next request would send."""
+            for event in policy.act(blocks, size + blocks[-1].tokens, ask,
+                                    lambda at, kind, role, content, msg: add(step, kind, role, content, "", msg, at)):
+                log("removal", step=step, **event)
+                removals[event["reason"]] = removals.get(event["reason"], 0) + event["X"]
         for step in range(1, max_steps + 1):
-            messages = [{"role": b.role, "content": b.render()} for b in blocks]
             opts = {**options, "seed": options["seed"] * 1000 + step}
             try:
-                text, usage = ollama_client.chat(model, messages, opts, think)
+                text, usage = ollama_client.chat(model, messages(blocks), opts, think)
             except RuntimeError as e:
                 status = "context_exhausted" if "context" in str(e).lower() else "server_error"
                 log("error", step=step, message=str(e))
                 break
-            log("request", step=step, blocks=[b.id for b in blocks], removed=[b.id for b in blocks if b.removed],
+            log("request", step=step, blocks=[b.id for b in blocks if not b.dropped], removed=[b.id for b in blocks if b.removed],
                 **usage)
             for k in totals:
                 totals[k] += usage[k] or 0
             size = usage["prompt_tokens"] + usage["output_tokens"]
             peak = max(peak, size)
-            add(step, "action", "assistant", text)
+            claim, action = split_reply(text)
+            said = add(step, "claim", "assistant", claim) if claim else None
+            if action:
+                add(step, "call", "assistant", action, msg=said.msg if said else None)
             if usage["done_reason"] == "length" and size >= options["num_ctx"] - 1:
                 status = "context_exhausted"
                 break
@@ -135,10 +171,17 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
                 if repeats >= max_repeats:
                     status = "repetition"
                     break
+                if said:
+                    policy.claimed(said, blocks, ask)
+                policy.observe(blocks[-1], "invalid", {}, [])
+                finish_step(size)
                 continue
             call = f"{tool} {json.dumps(args)}"
             repeats = repeats + 1 if call == last else 1
             last = call
+            if said and tool != "submit":
+                policy.claimed(said, blocks, ask)
+            changed = []
             if tool == "submit":
                 if box.patch():
                     status = "submitted"
@@ -149,16 +192,20 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
                 if repeats > 1:
                     result += REPEAT.format(n=repeats)
                 add(step, "result", "user", result, call[:200])
+                if policy.needs_changes and tool != "view":
+                    now = box.changes()
+                    changed = sorted(f for f in files.keys() | now.keys() if files.get(f) != now.get(f))
+                    files = now
             if repeats >= max_repeats:
                 status = "repetition"
                 break
-            ids = policy.select(blocks, size + blocks[-1].tokens)
-            if ids:
-                log("removal", step=step, **remove(blocks, ids))
+            policy.observe(blocks[-1], tool, args, changed)
+            finish_step(size)
         patch = box.patch()
         summary = {"instance_id": task["instance_id"], "condition": policy.name, "seed": options["seed"],
                    "status": status, "steps": step, "invalid_actions": invalid, "peak_context": peak,
-                   **{k: round(v, 2) for k, v in totals.items()}, "elapsed_s": round(time.time() - t0, 1),
+                   **{k: round(v, 2) for k, v in totals.items()}, "summary_tokens": policy_tokens["summary"],
+                   "extraction_tokens": policy_tokens["extraction"], "removals": removals, "elapsed_s": round(time.time() - t0, 1),
                    "patch_lines": sum(1 for l in patch.splitlines()
                                       if l[:1] in "+-" and l[:3] not in ("+++", "---")),
                    "placement": ollama_client.placement(model)}

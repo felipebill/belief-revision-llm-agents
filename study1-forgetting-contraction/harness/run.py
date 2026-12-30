@@ -19,8 +19,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--model", default="qwen3.5:4b")
-    ap.add_argument("--condition", choices=["C1", "C2"], default="C1")
-    ap.add_argument("--budget", type=int, help="token budget B, for C2")
+    ap.add_argument("--condition", choices=policies.CONDITIONS, default="C1")
+    ap.add_argument("--budget", type=int, help="token budget B, for every condition but C1")
+    ap.add_argument("--guideline", help="summary guideline file, for C6")
+    ap.add_argument("--param", nargs="*", default=[], metavar="NAME=VALUE", help="policy parameters, such as kappa=0.7")
     ap.add_argument("--tasks", nargs="*", help="instance ids")
     ap.add_argument("--pilot", action="store_true", help="the pilot tasks of tasks.csv")
     ap.add_argument("--repeats", type=int, default=1)
@@ -30,8 +32,11 @@ def main():
     ap.add_argument("--temperature", type=float, default=0.2)
     ap.add_argument("--think", action="store_true", help="turn on the reasoning phase of a reasoning model")
     a = ap.parse_args()
-    if a.condition == "C2" and not a.budget:
-        ap.error("C2 needs --budget")
+    params = {k: json.loads(v) for k, v in (p.split("=", 1) for p in a.param)}
+    try:
+        policies.make(a.condition, a.budget, a.guideline, **params)
+    except (ValueError, TypeError, OSError) as e:
+        ap.error(str(e))
     ids = a.tasks or []
     if a.pilot:
         with open(HERE / "tasks.csv", encoding="utf-8") as f:
@@ -45,7 +50,7 @@ def main():
             done = out / f"{iid}.s{seed}.json"
             if done.exists():
                 continue
-            policy = policies.FullHistory() if a.condition == "C1" else policies.DropOldest(a.budget)
+            policy = policies.make(a.condition, a.budget, a.guideline, **params)
             options = {"num_ctx": a.num_ctx, "num_predict": a.num_predict, "temperature": a.temperature,
                        "top_p": 0.9, "seed": seed}
             try:

@@ -4,9 +4,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from agent import parse_action
+from agent import parse_action, split_reply
 from container import Container, clip
-from policies import Block, DropOldest, FullHistory, remove
+from network import Network, contract, forget, names_in
+from policies import Block, DropOldest, Forgetting, FullHistory, Summarize, estimate, make, messages, remove
 
 
 class FakeBox(Container):
@@ -25,20 +26,20 @@ class FakeBox(Container):
 def context(n):
     blocks = [Block(0, 0, "system", "system", "s", tokens=100), Block(1, 0, "task", "user", "t", tokens=100)]
     for i in range(n):
-        blocks.append(Block(len(blocks), i + 1, "action", "assistant", "a", tokens=20))
+        blocks.append(Block(len(blocks), i + 1, "call", "assistant", "a", tokens=20))
         blocks.append(Block(len(blocks), i + 1, "result", "user", "r" * 4000, f"view {i}", 1000))
     return blocks
 
 
 class Policies(unittest.TestCase):
     def test_full_history_removes_nothing(self):
-        self.assertEqual(FullHistory().select(context(9), 10**6), [])
+        self.assertEqual(FullHistory().act(context(9), 10**6, None, None), [])
 
     def test_drop_oldest_acts_only_above_budget_and_keeps_recent(self):
         blocks = context(6)
         p = DropOldest(budget=5000, kappa=0.8, keep_recent=2)
         self.assertEqual(p.select(blocks, 5000), [])
-        self.assertEqual(p.select(blocks, 6320), [3, 5, 7])     # 6320 - 3*970 <= 4000
+        self.assertEqual(p.select(blocks, 6320), [3, 5, 7])     # a placeholder costs about 17 tokens
         self.assertEqual(p.select(blocks, 10**6), [3, 5, 7, 9])  # the two latest results stay
 
     def test_removal_leaves_placeholder_and_logs_x_and_s(self):
@@ -48,6 +49,172 @@ class Policies(unittest.TestCase):
         self.assertNotIn("rrr", blocks[3].render())
         self.assertEqual((e["position"], e["X"]), (3, 1000))
         self.assertGreaterEqual(e["S"], 2000)
+
+
+def claims_context():
+    """Issue about parse_date; a stale read, an edit, an unrelated read and recent results."""
+    blocks = []
+
+    def add(step, kind, role, content, call="", msg=None):
+        b = Block(len(blocks), step, kind, role, content, call, estimate(content))
+        b.msg = b.id if msg is None else msg
+        blocks.append(b)
+        return b
+
+    return blocks, add
+
+
+class Beliefs(unittest.TestCase):
+    def test_goal_names(self):
+        p = names_in("`parse_date` in django/utils/x.py fails for FooBar.baz_qux(1): print(self)")
+        for s in ("parse_date", "django/utils/x.py", "x.py", "FooBar", "baz_qux"):
+            self.assertTrue(p.search(f" {s} "), s)
+        self.assertFalse(p.search("print self fails parse_dates"))
+        self.assertIsNone(names_in("It is broken"))
+
+    def test_relevance_follows_support_and_importance_counts_dependents(self):
+        n = Network()
+        n.add_goal(1, "fix parse_date")
+        n.observe(3, "view", {"path": "a.py"}, "x = 1")            # no name of the goal
+        n.observe(5, "view", {"path": "b.py"}, "y = 2")
+        n.conclude(6, "parse_date", "parse_date uses x", cites={3})
+        s = n.salience(set(), uniform=True)
+        self.assertEqual((s[3], s[5], s[6]), ((1.0, 0.5), (0.0, 0.0), (1.0, 0.0)))
+        self.assertEqual(n.salience({6}, True)[3], (0.0, 0.0))      # the link leaves with the claim
+
+    def test_weighted_relevance_and_revocation(self):
+        n = Network()
+        n.require(1, "handle_blocking", 1.0)
+        g = n.require(2, "rename_one", 0.25)
+        n.observe(3, "view", {"path": "a.py"}, "rename_one")
+        self.assertEqual(n.salience(set(), False)[3][0], 0.2)
+        self.assertEqual(n.salience(set(), True)[3][0], 0.5)
+        n.revoke(4, g)
+        self.assertEqual(n.salience(set(), False)[3][0], 0.0)
+        self.assertEqual(contract(n, [2, 3], set(), 0.5), [2])
+
+    def test_current_evidence_prevails(self):   # Proposition on pairwise-contrasting observations
+        for lam in (0.0, 0.5):
+            n = Network(discount=lam)
+            for t in range(1, 5):
+                n.observe(t, "view", {"path": "a.py"}, "v")
+                n.version["a.py"] += 1
+            c, dominated = n.credibility(n.beliefs)
+            for j in range(1, 5):
+                self.assertAlmostEqual(c[j - 1], 1 / (1 + (4 - j) + (j - 1) * lam))
+            self.assertEqual([dominated[i] for i in range(4)], [True, True, True, False])
+            self.assertEqual(sorted(contract(n, [1, 2, 3, 4], set(), 0.5)), [1, 2, 3])
+
+    def test_edit_makes_earlier_reads_stale(self):
+        n = Network()
+        n.observe(3, "view", {"path": "/testbed/a.py"}, "old")
+        n.observe(5, "shell", {"command": "sed -n 1,9p a.py"}, "exit code 0\nold")
+        n.observe(7, "view", {"path": "b.py"}, "other")
+        self.assertEqual(contract(n, [3, 5, 7], set(), 0.5), [])    # vacuity
+        n.observe(9, "edit", {"path": "a.py", "old_str": "o", "new_str": "n"}, "Edited. new", ["a.py"])
+        self.assertEqual(contract(n, [3, 5, 7, 9], set(), 0.5), [3, 5])
+
+    def test_repeated_test_replaces_the_result_from_before_a_change(self):
+        n, cmd = Network(), {"command": "pytest a_test.py"}
+        n.observe(3, "shell", cmd, "exit code 1\nfailed")
+        n.observe(5, "shell", cmd, "exit code 1\nfailed")
+        self.assertEqual(contract(n, [3, 5], set(), 0.5), [])       # same repository state
+        n.observe(7, "shell", {"command": "sed -i s/a/b/ a.py"}, "exit code 0\n", ["a.py"])
+        n.observe(9, "shell", cmd, "exit code 0\npassed")
+        self.assertEqual(contract(n, [3, 5, 7, 9], set(), 0.5), [3, 5])
+
+    def test_removing_support_exposes_a_contradicted_claim(self):   # propagation along support
+        n = Network(rho_model=0.5, discount=0.0)
+        n.observe(3, "view", {"path": "a.py"}, "old")
+        n.conclude(4, "f", "f returns None", cites={3})
+        n.conclude(6, "f", "f returns a list", contradicts={4})
+        before = n.credibility(n.beliefs)[0][1]
+        self.assertLess(n.credibility(n.live({3}))[0][1], before)
+        self.assertIn(4, contract(n, [3, 4], set(), 0.5))
+
+    def test_forget_threshold_then_budget_in_order(self):
+        n = Network()
+        n.add_goal(1, "fix parse_date")
+        for b, text in ((3, "x"), (5, "parse_date"), (7, "parse_date"), (9, "parse_date")):
+            n.observe(b, "view", {"path": f"f{b}.py"}, text)
+        save = dict.fromkeys((3, 5, 7, 9), 100)
+        self.assertEqual(forget(n, [3, 5, 7, 9], set(), 400, save, 1000, .8, 0, .1, True), ([3], []))
+        self.assertEqual(forget(n, [3, 5, 7, 9], set(), 400, save, 250, .8, 0, .1, True), ([3], [5]))
+        self.assertEqual(forget(n, [5, 7], set(), 400, save, 10, .8, 0, .1, True), ([], [5, 7]))
+
+
+class Messages(unittest.TestCase):
+    def test_split_reply_keeps_the_text(self):
+        for t in ("I see.\n\nACTION: view\nPATH: a", "ACTION: submit", "**ACTION: submit**", "just text", "\nACTION: view"):
+            self.assertEqual("".join(split_reply(t)), t)
+        self.assertEqual(split_reply("I see.\n**ACTION: submit**"), ("I see.\n", "**ACTION: submit**"))
+
+    def test_forgetting_keeps_calls_and_recent_steps(self):
+        blocks, add = claims_context()
+        add(0, "system", "system", "s")
+        task = add(0, "task", "user", "fix parse_date")
+        p = Forgetting(budget=10**6, name="C5", keep_recent=1)
+        p.start(task, task.content)
+        for i in range(3):
+            said = add(i + 1, "claim", "assistant", "A long remark about something else. " * 5)
+            add(i + 1, "call", "assistant", "ACTION: view", msg=said.msg)
+            r = add(i + 1, "result", "user", "z" * 400, f"view f{i}.py")
+            p.observe(r, "view", {"path": f"f{i}.py"}, [])
+        events = p.act(blocks, 500, None, None)
+        self.assertEqual([(e["reason"], e["blocks"]) for e in events], [("threshold", [2, 4, 5, 7])])
+        m = messages(blocks)
+        self.assertEqual([x["role"] for x in m], ["system", "user"] + ["assistant", "user"] * 3)
+        self.assertEqual(m[2]["content"], "ACTION: view")
+        self.assertEqual(messages([Block(0, 1, "claim", "assistant", "x", removed=True)])[0]["content"], "...")
+
+    def test_claims_are_linked_and_bad_replies_ignored(self):
+        blocks, add = claims_context()
+        r = add(1, "result", "user", "text", "view a.py")
+        c = add(2, "claim", "assistant", "f is wrong")
+        p = Forgetting(budget=100)
+        p.observe(r, "view", {"path": "a.py"}, [])
+        p.claimed(c, blocks, lambda *a: ("{\"claims\": [", None))
+        self.assertEqual(len(p.net.beliefs), 1)
+        p.claimed(c, blocks, lambda *a: (
+            '{"claims":[{"about":"f","claim":"wrong","cites":[0,99],"contradicts":[7]}]}', None))
+        self.assertEqual((p.net.support, p.net.contrast), ({(0, 1)}, set()))
+
+    def test_summary_replaces_the_past_and_extends_the_prompt(self):
+        blocks = context(4)
+        for b in blocks:
+            b.msg = b.id
+        sent = []
+
+        def ask(prompt, purpose, n, schema=None):
+            sent.append(prompt)
+            return "did things\n\nACTION: shell\nls", {}
+
+        def insert(at, kind, role, content, msg):
+            b = Block(len(blocks), 9, kind, role, content, "", estimate(content), msg=msg)
+            blocks.insert(at, b)
+            return b
+
+        full = messages(blocks)
+        p = Summarize(budget=1000, keep_recent=1)
+        self.assertEqual(p.act(blocks, 900, ask, insert), [])
+        event, = p.act(blocks, 4400, ask, insert)
+        self.assertEqual(event["blocks"], [2, 3, 4, 5, 6, 7])
+        self.assertEqual(sent[0][:-2], full[:8])                    # shares the cached prefix
+        self.assertEqual([m["role"] for m in messages(blocks)], ["system", "user", "assistant", "user"])
+        self.assertTrue(messages(blocks)[1]["content"].endswith("did things"))
+        self.assertEqual(p.act(blocks, 4400, ask, insert), [])       # nothing new to summarize
+        blocks += [Block(20, 5, "call", "assistant", "a", tokens=1, msg=20),
+                   Block(21, 5, "result", "user", "r" * 4000, "view 9", 1000, msg=21)]
+        event, = p.act(blocks, 4400, ask, insert)
+        self.assertEqual(event["blocks"], [10, 8, 9])                # the first summary, then the older step
+        self.assertEqual([b.kind for b in blocks if not b.dropped], ["system", "task", "summary", "call", "result"])
+
+    def test_make(self):
+        self.assertEqual([make(c, 100).name for c in ("C1", "C2", "C3", "C4a", "C4b", "C5")],
+                         ["C1", "C2", "C3", "C4a", "C4b", "C5"])
+        for bad in (("C2",), ("C6", 100)):
+            with self.assertRaises(ValueError):
+                make(*bad)
 
 
 class Tools(unittest.TestCase):
