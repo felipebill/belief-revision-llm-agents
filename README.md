@@ -1,6 +1,6 @@
 # Belief revision for LLM agents (DBR)
 
-Research on how LLM agents decide what leaves, enters and is written to memory, based on Data-oriented Belief Revision (Paglieri).
+Research on how LLM agents decide what leaves, enters and is written to memory, based on Data-oriented Belief Revision (Paglieri). Independent research by Felipe Luiz Bill; the papers are to be released as preprints on TechRxiv.
 
 | Folder | Content | Status |
 |---|---|---|
