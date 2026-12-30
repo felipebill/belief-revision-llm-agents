@@ -35,10 +35,12 @@ def placement(model):
     return None
 
 
-def chat(model, messages, options):
+def chat(model, messages, options, think=None):
     """One request. `usage` splits the prompt into tokens reused from the KV cache and evaluated."""
     payload = {"model": model, "messages": messages, "options": options, "stream": False,
                "truncate": False, "shift": False, "keep_alive": "10m"}
+    if think is not None:   # reasoning models: False turns the reasoning phase off
+        payload["think"] = think
     t0 = time.perf_counter()
     r = _call("/api/chat", payload)
     wall = time.perf_counter() - t0

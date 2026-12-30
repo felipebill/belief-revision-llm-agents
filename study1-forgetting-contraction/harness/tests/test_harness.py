@@ -91,11 +91,12 @@ class Actions(unittest.TestCase):
     def test_shell_view_submit(self):
         self.assertEqual(parse_action("ACTION: shell\n```bash\nls\npwd\n```\nACTION: submit"),
                          ("shell", {"command": "ls\npwd"}))
+        self.assertEqual(parse_action("ACTION: shell\ngrep -rn x .\n\nThen I look."), ("shell", {"command": "grep -rn x ."}))
         self.assertEqual(parse_action("ACTION: view\nPATH: a.py\nLINE: 7"), ("view", {"path": "a.py", "start_line": 7}))
         self.assertEqual(parse_action("**ACTION: submit**"), ("submit", {}))
 
     def test_invalid_actions(self):
-        for text in ("I will look.", "ACTION: shell\nls", "ACTION: edit\nPATH: a.py\nx"):
+        for text in ("I will look.", "ACTION: shell\n", "ACTION: edit\nPATH: a.py\nx"):
             with self.assertRaises(ValueError):
                 parse_action(text)
 

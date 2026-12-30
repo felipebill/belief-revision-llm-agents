@@ -19,7 +19,7 @@ At every turn write one short sentence of reasoning and then exactly one action,
 
 ACTION: shell
 ```
-bash command, run in /testbed without network; git ls-files | grep NAME finds files, grep -rn TEXT finds text
+grep -rn "def parse_date" --include=*.py .
 ```
 
 ACTION: view
@@ -41,7 +41,7 @@ NEW:
 
 ACTION: submit
 
-A view shows 100 lines from LINE. In an edit, OLD holds the few current lines to change, copied exactly with
+The shell runs bash in /testbed without network. A view shows 100 lines from LINE. In an edit, OLD holds the few current lines to change, copied exactly with
 their indentation, and must occur exactly once in the file; NEW holds the lines that replace them.
 Procedure: locate the code, view it, make a minimal edit to the source (not to the tests), check it, submit.
 Stop after one action and wait for its result. If an action fails, do not repeat it unchanged; try something else."""
@@ -67,9 +67,10 @@ def parse_action(text):
         return tool, {}
     if tool == "shell":
         block = re.search(r"```[a-z]*\n(.*?)\n?```", rest, re.S)
-        if not block or not block.group(1).strip():
+        command = block.group(1) if block else rest.split("\n\n")[0].strip("` \n")   # fences left out
+        if not command.strip():
             raise ValueError("shell needs a command between ``` lines")
-        return tool, {"command": block.group(1)}
+        return tool, {"command": command}
     path = re.search(r"PATH:[ \t]*`?([^\s`]+)", rest)
     if not path:
         raise ValueError(f"{tool} needs a PATH line")
@@ -83,7 +84,7 @@ def parse_action(text):
     return tool, {**args, "old_str": block.group(1), "new_str": block.group(2)}
 
 
-def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6):
+def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, think=None):
     """Run one task. Returns the summary; writes one JSON event per line to log_path."""
     t0 = time.time()
     with open(log_path, "w", encoding="utf-8", newline="\n") as f, Container(task["image"]) as box:
@@ -99,7 +100,7 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6):
             log("block", id=b.id, step=step, kind=kind, role=role, call=call, content=content)
 
         log("start", instance_id=task["instance_id"], condition=policy.name, options=options,
-            max_steps=max_steps, base_commit=task["base_commit"], server=ollama_client.describe(model))
+            max_steps=max_steps, think=think, base_commit=task["base_commit"], server=ollama_client.describe(model))
         add(0, "system", "system", SYSTEM)
         add(0, "task", "user", TASK.format(repo=task["repo"], issue=task["problem_statement"]))
 
@@ -110,7 +111,7 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6):
             messages = [{"role": b.role, "content": b.render()} for b in blocks]
             opts = {**options, "seed": options["seed"] * 1000 + step}
             try:
-                text, usage = ollama_client.chat(model, messages, opts)
+                text, usage = ollama_client.chat(model, messages, opts, think)
             except RuntimeError as e:
                 status = "context_exhausted" if "context" in str(e).lower() else "server_error"
                 log("error", step=step, message=str(e))
@@ -129,7 +130,11 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6):
                 tool, args = parse_action(text)
             except ValueError as e:
                 invalid += 1
+                repeats, last = (repeats + 1 if text == last else 1), text
                 add(step, "result", "user", FORMAT_ERROR.format(why=e), "invalid")
+                if repeats >= max_repeats:
+                    status = "repetition"
+                    break
                 continue
             call = f"{tool} {json.dumps(args)}"
             repeats = repeats + 1 if call == last else 1

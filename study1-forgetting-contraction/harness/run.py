@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--num-ctx", type=int, default=16384)
     ap.add_argument("--num-predict", type=int, default=768)
     ap.add_argument("--temperature", type=float, default=0.2)
+    ap.add_argument("--no-think", action="store_true", help="turn off the reasoning phase of a reasoning model")
     a = ap.parse_args()
     if a.condition == "C2" and not a.budget:
         ap.error("C2 needs --budget")
@@ -48,7 +49,8 @@ def main():
             options = {"num_ctx": a.num_ctx, "num_predict": a.num_predict, "temperature": a.temperature,
                        "top_p": 0.9, "seed": seed}
             try:
-                summary, patch = agent.run_task(data[iid], policy, a.model, options, a.max_steps, log)
+                summary, patch = agent.run_task(data[iid], policy, a.model, options, a.max_steps, log,
+                                                think=False if a.no_think else None)
             except (subprocess.SubprocessError, OSError) as e:   # keep the batch going; the task is rerun next time
                 print(iid, "FAILED", repr(e)[:300], flush=True)
                 continue
