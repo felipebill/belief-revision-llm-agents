@@ -46,7 +46,7 @@ For the chosen setting, 80% power, no true difference and no policy-by-task effe
 |---|---|---|
 | Non-inferiority, margin 0.05, 10 runs per task | 60 | 102 |
 | Non-inferiority, margin 0.05, 3 runs per task | 200 | 339 |
-| Non-inferiority, margin 0.03, 10 runs per task | 167 | 283 |
+| Non-inferiority, margin 0.03, 10 runs per task | 167 | 282 |
 
 The test split has 76 tasks. With 10 runs each, the non-inferiority test has 88% power at alpha 0.05 and 66% at
 0.05/6, and the smallest gain a superiority test detects with 80% power is 4.4 and 5.8 points.
