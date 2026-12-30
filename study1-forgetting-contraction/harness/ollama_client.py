@@ -1,0 +1,54 @@
+"""Minimal client for the Ollama chat API, with the counters the study needs."""
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")  # localhost adds 2 s per request on Windows (IPv6 first)
+
+
+def _call(path, payload=None, timeout=600):
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(BASE + path, data, {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Ollama {e.code}: {e.read().decode('utf-8', 'replace')[:500]}") from e
+
+
+def describe(model):
+    """Identity of the model and server, stored in the header of every run."""
+    tags = {m["name"]: m for m in _call("/api/tags")["models"]}
+    show = _call("/api/show", {"model": model})
+    return {"model": model, "digest": tags[model]["digest"], "details": show["details"],
+            "ollama_version": _call("/api/version")["version"],
+            "client_env": {k: v for k, v in os.environ.items() if k.startswith("OLLAMA_")}}
+
+
+def placement(model):
+    """Bytes of the loaded model in total and in GPU memory."""
+    for m in _call("/api/ps")["models"]:
+        if m["name"] == model:
+            return {"size": m["size"], "size_vram": m["size_vram"], "context_length": m["context_length"]}
+    return None
+
+
+def chat(model, messages, options):
+    """One request. `usage` splits the prompt into tokens reused from the KV cache and evaluated."""
+    payload = {"model": model, "messages": messages, "options": options, "stream": False,
+               "truncate": False, "shift": False, "keep_alive": "10m"}
+    t0 = time.perf_counter()
+    r = _call("/api/chat", payload)
+    wall = time.perf_counter() - t0
+    prompt = r["prompt_eval_count"]
+    cached = r.get("prompt_eval_cached_count")  # None on servers that do not report it
+    usage = {"prompt_tokens": prompt, "cached_tokens": cached,
+             "evaluated_tokens": None if cached is None else prompt - cached,
+             "output_tokens": r["eval_count"], "wall_s": round(wall, 3),
+             "load_s": round(r.get("load_duration", 0) / 1e9, 3),
+             "prompt_s": round(r.get("prompt_eval_duration", 0) / 1e9, 3),
+             "output_s": round(r.get("eval_duration", 0) / 1e9, 3),
+             "done_reason": r.get("done_reason")}
+    return r["message"]["content"], usage

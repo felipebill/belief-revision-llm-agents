@@ -1,0 +1,158 @@
+"""Agent loop: one task, one condition, one repeat, with a full log.
+
+Actions are plain text with fenced blocks, parsed by `parse_action`. Two formats were rejected:
+the native tool-calling template of Llama 3.1 in Ollama prints the tool definitions only next to
+the last user message, so they vanish after the first tool result; and JSON actions constrained
+by a schema corrupt code with backslashes, because the grammar forces a valid JSON escape.
+"""
+import json
+import re
+import time
+
+import ollama_client
+from container import Container
+from policies import Block, estimate, remove
+
+SYSTEM = """You are a software engineer. You fix one issue in the Python repository at /testbed.
+
+At every turn write one short sentence of reasoning and then exactly one action, in one of these four forms.
+
+ACTION: shell
+```
+bash command, run in /testbed without network; git ls-files | grep NAME finds files, grep -rn TEXT finds text
+```
+
+ACTION: view
+PATH: path/of/file.py
+LINE: 1
+
+ACTION: edit
+PATH: path/of/file.py
+<<<<<<< SEARCH
+    if value == None:
+        return default
+=======
+    if value is None:
+        return default
+>>>>>>> REPLACE
+
+ACTION: submit
+
+A view shows 100 lines from LINE. In an edit, SEARCH holds the few current lines to change, copied exactly with
+their indentation, and must occur exactly once in the file; after ======= come the new lines that replace them.
+Procedure: locate the code, view it, make a minimal edit to the source (not to the tests), check it, submit.
+Stop after one action and wait for its result. If an action fails, do not repeat it unchanged; try something else."""
+
+FORMAT_ERROR = "Error: no valid action found ({why}). Nothing was run. Write one action exactly in one of the four forms."
+
+REPEAT = "\nNote: you already ran this exact action {n} times in a row, with the result above. Take a different action."""
+
+TASK = """Resolve this issue in {repo}:
+
+<issue>
+{issue}
+</issue>"""
+
+
+def parse_action(text):
+    """Return (tool, args) for the first action in the reply. Raises ValueError when there is none."""
+    m = re.search(r"ACTION:\W*(shell|view|edit|submit)\b[^\n]*\n?", text)
+    if not m:
+        raise ValueError("no ACTION line")
+    tool, rest = m.group(1), text[m.end():]
+    if tool == "submit":
+        return tool, {}
+    if tool == "shell":
+        block = re.search(r"```[a-z]*\n(.*?)\n?```", rest, re.S)
+        if not block or not block.group(1).strip():
+            raise ValueError("shell needs a command between ``` lines")
+        return tool, {"command": block.group(1)}
+    path = re.search(r"PATH:[ \t]*`?([^\s`]+)", rest)
+    if not path:
+        raise ValueError(f"{tool} needs a PATH line")
+    args = {"path": path.group(1)}
+    if tool == "view":
+        line = re.search(r"LINE:\s*(\d+)", rest)
+        return tool, {**args, "start_line": int(line.group(1)) if line else 1}
+    block = re.search(r"<{5,} ?SEARCH\n(.*?)\n?={5,}\n(.*?)\n?>{5,} ?REPLACE", rest, re.S)
+    if not block:
+        raise ValueError("edit needs the lines <<<<<<< SEARCH, =======, >>>>>>> REPLACE, all three")
+    return tool, {**args, "old_str": block.group(1), "new_str": block.group(2)}
+
+
+def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6):
+    """Run one task. Returns the summary; writes one JSON event per line to log_path."""
+    t0 = time.time()
+    with open(log_path, "w", encoding="utf-8", newline="\n") as f, Container(task["image"]) as box:
+        def log(event, **kw):
+            f.write(json.dumps({"event": event, "t": round(time.time() - t0, 3), **kw}) + "\n")
+            f.flush()
+
+        blocks = []
+
+        def add(step, kind, role, content, call=""):
+            b = Block(len(blocks), step, kind, role, content, call, estimate(content))
+            blocks.append(b)
+            log("block", id=b.id, step=step, kind=kind, role=role, call=call, content=content)
+
+        log("start", instance_id=task["instance_id"], condition=policy.name, options=options,
+            max_steps=max_steps, base_commit=task["base_commit"], server=ollama_client.describe(model))
+        add(0, "system", "system", SYSTEM)
+        add(0, "task", "user", TASK.format(repo=task["repo"], issue=task["problem_statement"]))
+
+        status, last, repeats, peak, invalid = "max_steps", None, 0, 0, 0
+        totals = {"prompt_tokens": 0, "cached_tokens": 0, "evaluated_tokens": 0, "output_tokens": 0, "wall_s": 0.0}
+        step = 0
+        for step in range(1, max_steps + 1):
+            messages = [{"role": b.role, "content": b.render()} for b in blocks]
+            opts = {**options, "seed": options["seed"] * 1000 + step}
+            try:
+                text, usage = ollama_client.chat(model, messages, opts)
+            except RuntimeError as e:
+                status = "context_exhausted" if "context" in str(e).lower() else "server_error"
+                log("error", step=step, message=str(e))
+                break
+            log("request", step=step, blocks=[b.id for b in blocks], removed=[b.id for b in blocks if b.removed],
+                **usage)
+            for k in totals:
+                totals[k] += usage[k] or 0
+            size = usage["prompt_tokens"] + usage["output_tokens"]
+            peak = max(peak, size)
+            add(step, "action", "assistant", text)
+            if usage["done_reason"] == "length" and size >= options["num_ctx"] - 1:
+                status = "context_exhausted"
+                break
+            try:
+                tool, args = parse_action(text)
+            except ValueError as e:
+                invalid += 1
+                add(step, "result", "user", FORMAT_ERROR.format(why=e), "invalid")
+                continue
+            call = f"{tool} {json.dumps(args)}"
+            repeats = repeats + 1 if call == last else 1
+            last = call
+            if tool == "submit":
+                if box.patch():
+                    status = "submitted"
+                    break
+                add(step, "result", "user", "Error: nothing to submit, no file was changed yet.", "submit")
+            else:
+                result = box.run(tool, args)
+                if repeats > 1:
+                    result += REPEAT.format(n=repeats)
+                add(step, "result", "user", result, call[:200])
+            if repeats >= max_repeats:
+                status = "repetition"
+                break
+            ids = policy.select(blocks, size + blocks[-1].tokens)
+            if ids:
+                log("removal", step=step, **remove(blocks, ids))
+        patch = box.patch()
+        summary = {"instance_id": task["instance_id"], "condition": policy.name, "seed": options["seed"],
+                   "status": status, "steps": step, "invalid_actions": invalid, "peak_context": peak,
+                   **{k: round(v, 2) for k, v in totals.items()}, "elapsed_s": round(time.time() - t0, 1),
+                   "patch_lines": sum(1 for l in patch.splitlines()
+                                      if l[:1] in "+-" and l[:3] not in ("+++", "---")),
+                   "placement": ollama_client.placement(model)}
+        log("end", **summary)
+    return summary, patch
