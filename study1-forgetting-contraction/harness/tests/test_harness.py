@@ -192,6 +192,75 @@ class Messages(unittest.TestCase):
         with self.assertRaises(ValueError):
             Forgetting(budget=100, relevance="x")
 
+    def test_combined_score_weighs_importance(self):
+        n = Network()
+        n.add_goal(1, "fix it")
+        for b in (3, 5, 7):
+            n.observe(b, "view", {"path": f"f{b}.py"}, "x")
+        n.conclude(9, "f", "wrong", cites={3})
+        n.similarity = {3: {0: .5}, 5: {0: .6}, 7: {0: .9}}
+        save = dict.fromkeys((3, 5, 7), 100)
+        go = lambda w: forget(n, [3, 5, 7], set(), 300, save, 250, .8, 0, .1, True, weight=w)
+        self.assertEqual(go(None), ([], [3]))    # the least similar
+        self.assertEqual(go(0.5), ([], [5]))     # a claim rests on block 3
+        n.similarity = {b: {0: .5} for b in save}
+        self.assertEqual(go(0.0), ([], [3]))     # all equal: the oldest
+
+    def test_epistemic_summary(self):
+        blocks, add = claims_context()
+        task = add(0, "task", "user", "fix parse_date")
+        for b in blocks:
+            b.msg = b.id
+        sent, reply = [], ["f0 defines g", "", "f0 defines g; f1 is unrelated"]
+
+        def ask(prompt, purpose, n, schema=None):
+            sent.append(prompt[0]["content"])
+            return reply.pop(0), {}
+
+        def insert(at, kind, role, content, msg):
+            b = Block(len(blocks), 9, kind, role, content, "", estimate(content), msg=msg)
+            blocks.insert(at, b)
+            return b
+
+        p = make("C8", 400, keep_recent=1, kappa=0.8)
+        p.start(task, task.content)
+        said = add(1, "claim", "assistant", "parse_date is in h.py")
+        p.net.conclude(said.id, "parse_date", "in h.py")
+        for i in range(5):
+            r = add(i + 2, "result", "user", f"parse_date part{i} " * 40, f"view f{i}.py")
+            p.observe(r, "view", {"path": f"f{i}.py"}, [])
+        said = add(7, "claim", "assistant", "no, parse_date is in k.py")
+        p.net.conclude(said.id, "parse_date", "in k.py", cites={2}, contradicts={1})
+        events = p.act(blocks, 650, ask, insert)
+        self.assertEqual([e["reason"] for e in events], ["contraction", "budget", "summary"])
+        gone = events[1]["blocks"]
+        self.assertEqual(events[2]["summarized"], gone)
+        self.assertIn("- parse_date is in h.py", sent[0])                  # told that the claim was contradicted
+        self.assertIn("part1", sent[0])
+        self.assertNotIn("part4", sent[0])                                 # what stays is not summarized
+        self.assertTrue(messages(blocks)[0]["content"].endswith("f0 defines g"))
+        self.assertIn("[Removed from context", next(b for b in blocks if b.id == gone[0]).render())
+        p.kappa, p.budget = 0.1, 100
+        p.keep_recent = 2
+        first = [b for b in blocks if b.kind == "summary"]
+        p.act(blocks, 160, ask, insert)                                    # empty reply: the notes stay
+        self.assertEqual([b for b in blocks if b.kind == "summary" and not b.dropped], first)
+        p.keep_recent = 1
+        add(8, "result", "user", "parse_date last " * 40, "view z.py")
+        event = p.act(blocks, 900, ask, insert)[-1]
+        self.assertEqual((event["blocks"], first[0].dropped), ([first[0].id], True))
+        self.assertIn("f0 defines g", sent[-1])
+
+    def test_unimportant_blocks_are_not_summarized(self):
+        blocks, add = claims_context()
+        task = add(0, "task", "user", "fix parse_date")
+        p = make("C7", 300, keep_recent=1, kappa=0.5, keep_i=0.1)
+        p.start(task, task.content)
+        for i in range(3):
+            r = add(i + 1, "result", "user", "parse_date " * 100, f"view f{i}.py")
+            p.observe(r, "view", {"path": f"f{i}.py"}, [])
+        self.assertEqual([e["reason"] for e in p.act(blocks, 900, None, None)], ["budget"])   # no request
+
     def test_claims_are_linked_and_bad_replies_ignored(self):
         blocks, add = claims_context()
         r = add(1, "result", "user", "text", "view a.py")
@@ -235,8 +304,8 @@ class Messages(unittest.TestCase):
         self.assertEqual([b.kind for b in blocks if not b.dropped], ["system", "task", "summary", "call", "result"])
 
     def test_make(self):
-        self.assertEqual([make(c, 100).name for c in ("C1", "C2", "C3", "C4a", "C4b", "C5")],
-                         ["C1", "C2", "C3", "C4a", "C4b", "C5"])
+        self.assertEqual([make(c, 100).name for c in ("C1", "C2", "C3", "C4a", "C4b", "C5", "C7", "C8")],
+                         ["C1", "C2", "C3", "C4a", "C4b", "C5", "C7", "C8"])
         for bad in (("C2",), ("C6", 100)):
             with self.assertRaises(ValueError):
                 make(*bad)

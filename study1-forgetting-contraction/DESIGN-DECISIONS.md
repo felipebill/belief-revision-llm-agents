@@ -69,15 +69,18 @@ Written on 2026-12-31 before any tuning run (`harness/tune.py`).
 
 - 26 easy tasks (30 steps) and the 12 medium tasks of the pilot (50 steps), two runs each: 76 runs per configuration.
   Budget of 6,000 tokens. The tight budget reuses the parameters.
-- Four configurations per condition. `m` is the number of latest tool results always kept.
+- Six configurations for C2, C3 and C4a, which are tuned alone; four for C5, C6 and C7, which start from the choice of
+  another condition; none for C8. `m` is the number of latest tool results always kept.
 
 | Condition | Configurations |
 |---|---|
-| C2 | m in {2, 4} x kappa in {0.5, 0.8} |
-| C3 | m in {1, 2, 4, 6} |
-| C4a | (m, kappa) in {(2, 0.5), (4, 0.8)} x relevance in {names, cosine}, theta_i 0.1 |
+| C2 | m in {1, 2, 4} x kappa in {0.5, 0.8} |
+| C3 | m in {1, 2, 4, 6} with 400 tokens of summary; m in {2, 4} with 800 |
+| C4a | (m, kappa) in {(2, 0.5), (4, 0.8)} x relevance in {names, cosine, combined}, theta_i 0.1 |
 | C5 | the choice of C4a, with theta_c in {0.3, 0.5} x discount in {0, 0.5} |
 | C6 | four learned guidelines, with the m chosen for C3 |
+| C7 | the choice of C4a, with keep_i in {0, 0.1} x notes of {400, 800} tokens |
+| C8 | the choices of C5 and C7, nothing else to choose |
 
 - **Relevance by cosine** was added on 2026-12-31, before any tuning run of C4a, because it is how Study 4 obtains
   relevance. It is the highest cosine between a piece of the block (2,000 characters) and the goal text, from
@@ -85,6 +88,17 @@ Written on 2026-12-31 before any tuning run (`harness/tune.py`).
   0 or 1 with one goal. With cosine, C4a makes no extraction request; C5 keeps it to find contradicted claims. If cosine
   is chosen, the paper must change the definition of relevance and review Propositions 2 and 3, which assume that a
   belief either serves a goal or does not.
+- **Combined score, C7 and C8** were added on 2026-12-31 at the request of the author, after the first repeat of three of
+  the four C2 configurations was graded and before any tuning run of C3, C4a or later conditions.
+  - *Combined score.* With cosine, relevance is almost never 0 or tied, so the threshold step hardly fires and importance
+    hardly changes the order. The combined version orders the budget step by the mean of relevance and importance, each
+    scaled to [0, 1] over the blocks that can leave. The weight, 0.5, is not tuned. Importance needs the claims of the
+    model, so this version pays for their extraction. The threshold step is unchanged.
+  - *C7, epistemic summary.* C4b, but the blocks the budget step removes are first condensed into one block of notes, if
+    their importance is at least keep_i. What stays is verbatim. C3 summarizes everything old with the same request.
+  - *C8.* C7 after contraction. The notes are told which claims were contradicted.
+  - C2 and C3 got two more configurations each, so that the extra versions give C4a no advantage in tuning.
+  - C7 and C8 are exploratory. They are not in the hypotheses nor in the Holm correction.
 - Choice: the highest share of solved runs over the 76 runs; ties go to fewer tokens processed. With 76 runs the noise
   is of several points, so tuning avoids bad settings and does not find the best one. The rates of the chosen
   configurations are optimistic and are not evidence for a policy.

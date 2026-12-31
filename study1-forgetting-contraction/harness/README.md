@@ -8,13 +8,13 @@ policy that decides which blocks leave the context. Everything runs on one machi
 | `select_tasks.py`, `tasks.csv` | fixed rule for the easy tasks of SWE-bench Lite (tiers A and B, pilot subset, tuning and test split) |
 | `agent.py` | system prompt, action format, agent loop, log |
 | `container.py` | tools (shell, view, edit) in the task's evaluation image, without network |
-| `policies.py` | context blocks, placeholder, and the policies of C1 to C6 |
+| `policies.py` | context blocks, placeholder, and the policies of C1 to C8 |
 | `network.py` | belief network of C4a, C4b and C5: extraction rules, relevance, importance, credibility, forgetting, contraction |
 | `optimize_guideline.py` | learns the summary guideline of C6 from runs that C1 solved and C3 did not |
 | `ollama_client.py` | chat request, token counts split into reused and evaluated, model identity |
 | `run.py` | runs tasks under one condition; finished runs are skipped, so it can be resumed |
 | `evaluate.py` | official SWE-bench evaluation of a run or of the reference patches |
-| `tune.py` | runs the tuning grid of C2 to C6 and ranks the configurations |
+| `tune.py` | runs the tuning grid of C2 to C8 and ranks the configurations |
 | `leak_check.py` | lists the runs that looked for a finished fix in git history, installed packages or the network |
 | `summarize.py`, `power.py` | per-run table, peak contexts, power of the accuracy tests |
 
@@ -34,6 +34,8 @@ policy that decides which blocks leave the context. Everything runs on one machi
 | C4b | forgetting, suggestions of a reviewer worth `suggestion` | same |
 | C5 | contraction, then C4b | same |
 | C6 | C3 with a learned guideline | above the budget |
+| C7 | C4b, with notes written about the blocks that the budget step removes | above the budget |
+| C8 | C7 after contraction; the notes are told what was contradicted | at every step |
 
 All of them keep the steps since the `keep_recent`-th latest tool result. The parameter values in the code are
 starting points, not tuned ones. On issues without a reviewer there is one goal, so C4a and C4b do the same.

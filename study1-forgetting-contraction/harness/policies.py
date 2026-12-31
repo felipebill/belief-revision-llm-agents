@@ -189,19 +189,23 @@ class Forgetting(FullHistory):
     """C4a (uniform relevance), C4b (weighted relevance) and C5 (C4b after contraction).
 
     relevance="names": 1 for what names something of the goal or supports it. relevance="cosine": similarity of the
-    embeddings of the block and of the goal; claims are then extracted only for the contraction of C5."""
+    embeddings of the block and of the goal; claims are then extracted only for the contraction of C5.
+    relevance="combined": the budget step orders by the mean of cosine and importance, both scaled to [0, 1];
+    importance needs the claims, so they are extracted."""
     needs_changes = True
 
     def __init__(self, budget, name="C4a", kappa=0.8, keep_recent=2, theta_r=0.0, theta_i=0.1, theta_c=0.5,
-                 rho_model=0.5, discount=0.0, suggestion=0.3, min_batch=0, relevance="names"):
+                 rho_model=0.5, discount=0.0, suggestion=0.3, min_batch=0, relevance="names",
+                 weight=0.5):
         self.name, self.budget, self.kappa, self.keep_recent = name, budget, kappa, keep_recent
         self.theta_r, self.theta_i, self.theta_c, self.min_batch = theta_r, theta_i, theta_c, min_batch
         self.rho_model, self.discount, self.suggestion = rho_model, discount, suggestion
         self.net = network.Network(rho_model, discount)
-        if relevance not in ("names", "cosine"):
+        self.weight = weight if relevance == "combined" else None
+        if relevance not in ("names", "cosine", "combined"):
             raise ValueError(f"unknown relevance {relevance}")
-        self.relevance, self.needs_embeddings = relevance, relevance == "cosine"
-        self.goal_texts, self.goal_vectors = {}, {}
+        self.relevance, self.needs_embeddings = relevance, relevance != "names"
+        self.goal_texts, self.goal_vectors, self.contradicted = {}, {}, set()
         if self.needs_embeddings:
             self.net.similarity = {}
 
@@ -234,7 +238,7 @@ class Forgetting(FullHistory):
         self.net.observe(block.id, tool, args, block.content, changed)
 
     def claimed(self, block, blocks, ask):
-        if self.relevance == "cosine" and self.name != "C5":
+        if self.relevance == "cosine" and self.name in ("C4a", "C4b"):
             return
         seen = [b for b in blocks if b.kind == "result" and not b.removed][-12:]
         claims = {b.block: b for b in self.net.live({b.id for b in blocks if b.removed}) if b.pred == "concludes"}
@@ -268,20 +272,82 @@ class Forgetting(FullHistory):
                 gone.update(ids)
                 size -= sum(saving[i] for i in ids)
 
-        if self.name == "C5":
+        if self.name in ("C5", "C8"):
             ids = network.contract(self.net, free, gone, self.theta_c)
+            self.contradicted.update(ids)
             take(ids, "contraction", mixed=network.mixed(self.net, free, gone | set(ids), self.theta_c))
         free = [b for b in free if b not in gone]
         if self.needs_embeddings:   # also below the budget: the threshold step must not see the names rule
             self.compare([by_id[b] for b in free if saving[b] > 0], ask)
         low, over = network.forget(self.net, free, gone, size, saving, self.budget, self.kappa, self.theta_r,
-                                   self.theta_i, self.name == "C4a", self.min_batch)
+                                   self.theta_i, self.name == "C4a", self.min_batch, self.weight)
         take(low, "threshold")
+        note = self.leaving([by_id[b] for b in sorted(over)], gone, blocks, ask, insert)
         take(over, "budget")
-        return events
+        return events + note
+
+    def leaving(self, out, gone, blocks, ask, insert):
+        """Hook for C7 and C8, before the budget step removes the blocks `out`."""
+        return []
 
 
-CONDITIONS = ["C1", "C2", "C3", "C4a", "C4b", "C5", "C6"]
+NOTES_GUIDELINE = """State only what these parts show and may still be needed: file paths, function names, line numbers, results of commands, causes that were ruled out, and which files were changed and how. Do not say what remains to be done, nor that something was not done."""
+
+NOTES_OPENING = "The removed parts showed:"
+
+NOTES = """STOP working on the issue. The parts of your history shown below are about to be deleted. The rest of your history stays. Write the notes that replace these parts, in at most {words} words of plain text.
+{guideline}
+{more}Write only the notes, without any ACTION.
+
+ISSUE
+{issue}
+
+NOTES SO FAR
+{notes}
+
+PARTS TO BE DELETED
+{parts}"""
+
+
+class EpistemicSummary(Forgetting):
+    """C7: forgetting whose budget step summarizes, among the blocks it removes, those of importance >= keep_i.
+    C8: the same after contraction; the notes are also told which claims were contradicted.
+
+    Blocks that stay are verbatim; the rest leaves a placeholder, as in C4b. One block of notes is kept and
+    rewritten, not appended to."""
+
+    def __init__(self, budget, name="C7", keep_i=0.0, max_tokens=400, guideline=NOTES_GUIDELINE, **kw):
+        super().__init__(budget, name=name, **kw)
+        self.keep_i, self.max_tokens, self.guideline = keep_i, max_tokens, guideline.strip()
+
+    def leaving(self, out, gone, blocks, ask, insert):
+        score = self.net.salience(gone, False)
+        out = [b for b in out if score.get(b.id, (0.0, 0.0))[1] >= self.keep_i]
+        if not out:
+            return []
+        old = [b for b in blocks if b.kind == "summary" and not b.dropped]
+        wrong = [b.content.strip() for b in blocks if b.kind == "claim" and b.id in self.contradicted]
+        more = "These statements were contradicted by later evidence; do not repeat them as facts:\n" + "\n".join(
+            f"- {w[:300]}" for w in wrong) + "\n" if wrong else ""
+        parts = "\n\n".join(f"[{b.call or 'your remark'}]\n{b.content.strip()}" for b in out)
+        text, _ = ask([{"role": "user", "content": NOTES.format(
+            words=self.max_tokens // 2, guideline=self.guideline, more=more, parts=parts,
+            issue="\n".join(self.goal_texts.values())[:3000],
+            notes="\n".join(b.content.strip() for b in old) or "none")},
+            {"role": "assistant", "content": NOTES_OPENING}], "summary", self.max_tokens)
+        text = re.split(r"^\W*ACTION:", text, maxsplit=1, flags=re.M)[0].strip()
+        if not text:   # the blocks leave as in C4b, and the earlier notes stay
+            return []
+        for b in old:
+            b.dropped = True
+        task = next(b for b in blocks if b.kind == "task")
+        new = insert(blocks.index(task) + 1, "summary", "user",
+                     f"\n\nNotes on the removed parts of your work:\n{NOTES_OPENING} {text}", task.msg)
+        return [{"blocks": [b.id for b in old], "summarized": [b.id for b in out], "position": blocks.index(new),
+                 "X": sum(b.tokens for b in old), "S": 0, "reason": "summary", "summary": new.id, "added": new.tokens}]
+
+
+CONDITIONS = ["C1", "C2", "C3", "C4a", "C4b", "C5", "C6", "C7", "C8"]
 
 
 def make(name, budget=None, guideline=None, **kw):
@@ -298,4 +364,4 @@ def make(name, budget=None, guideline=None, **kw):
         if not guideline:
             raise ValueError("C6 needs the guideline written by optimize_guideline.py")
         return Summarize(budget, guideline=Path(guideline).read_text(encoding="utf-8"), name="C6", **kw)
-    return Forgetting(budget, name=name, **kw)
+    return (EpistemicSummary if name in ("C7", "C8") else Forgetting)(budget, name=name, **kw)

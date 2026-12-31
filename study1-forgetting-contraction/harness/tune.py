@@ -4,8 +4,10 @@
     python tune.py rank C2 C3 C4a       # after the runs; evaluates what is missing
     python tune.py run C5 --base m=2 kappa=0.8 theta_i=0.1        # with the parameters chosen on C4a
     python tune.py run C6 --base m=2 --guidelines guidelines      # with the recent blocks chosen on C3
+    python tune.py run C7 --base m=2 kappa=0.8 theta_i=0.1 relevance=combined   # with the parameters chosen on C4a
+    python tune.py run C8 --base ... theta_c=0.5 discount=0 keep_i=0 max_tokens=400   # C5 and C7; nothing to choose
 
-Four configurations per condition, two runs per task and configuration, on 26 easy tasks (30 steps) and 12 medium
+Six configurations of C2, C3 and C4a, four of C5, C6 and C7, one of C8; two runs per task and configuration, on 26 easy tasks (30 steps) and 12 medium
 tasks (50 steps). The grid and the rule of choice were written before any of these runs (see DESIGN-DECISIONS.md).
 """
 import argparse
@@ -22,11 +24,13 @@ STEPS = {"easy": 30, "medium": 50}
 NAMES = {"m": "keep_recent"}
 
 GRID = {
-    "C2": [dict(m=m, kappa=k) for m in (2, 4) for k in (0.5, 0.8)],
-    "C3": [dict(m=m) for m in (1, 2, 4, 6)],
-    # the two measures of relevance, under the same strong and mild reduction
-    "C4a": [dict(m=m, kappa=k, theta_i=0.1, relevance=r) for m, k in ((2, 0.5), (4, 0.8)) for r in ("names", "cosine")],
+    "C2": [dict(m=m, kappa=k) for m in (2, 4, 1) for k in (0.5, 0.8)],
+    "C3": [dict(m=m) for m in (1, 2, 4, 6)] + [dict(m=m, max_tokens=800) for m in (2, 4)],
+    # the three measures of relevance, under the same strong and mild reduction
+    "C4a": [dict(m=m, kappa=k, theta_i=0.1, relevance=r) for m, k in ((2, 0.5), (4, 0.8)) for r in ("names", "cosine", "combined")],
     "C5": [dict(theta_c=c, discount=d) for c in (0.3, 0.5) for d in (0, 0.5)],
+    "C7": [dict(keep_i=i, max_tokens=t) for i in (0, 0.1) for t in (400, 800)],
+    "C8": [{}],
 }
 
 
@@ -55,7 +59,7 @@ def call(*args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("action", choices=["run", "rank"])
-    ap.add_argument("conditions", nargs="+", choices=["C2", "C3", "C4a", "C5", "C6"])
+    ap.add_argument("conditions", nargs="+", choices=["C2", "C3", "C4a", "C5", "C6", "C7", "C8"])
     ap.add_argument("--base", nargs="*", default=[], metavar="NAME=VALUE")
     ap.add_argument("--repeats", type=int, default=REPEATS, help="stop after this repeat, or rank with so many")
     ap.add_argument("--guidelines", default="guidelines")

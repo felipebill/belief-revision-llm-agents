@@ -221,9 +221,11 @@ class Network:
 
 
 # --- operations ----------------------------------------------------------------
-def forget(net, candidates, gone, size, saving, budget, kappa, theta_r, theta_i, uniform, min_batch=0):
+def forget(net, candidates, gone, size, saving, budget, kappa, theta_r, theta_i, uniform, min_batch=0, weight=None):
     """Algorithm 1. `candidates` are the unprotected block ids in the context, `saving[b]` the tokens that
-    leave with b. Blocks not longer than their placeholder are left alone. Returns (threshold, budget) lists."""
+    leave with b. Blocks not longer than their placeholder are left alone. Returns (threshold, budget) lists.
+    With `weight` w the budget step orders by (1-w)*relevance + w*importance, each scaled to [0, 1] over the
+    blocks it can remove; otherwise by relevance, then importance."""
     score = net.salience(gone, uniform)
     rank = lambda b: (*score.get(b, (0.0, 0.0)), b)
     pool = [b for b in candidates if saving[b] > 0]
@@ -233,12 +235,24 @@ def forget(net, candidates, gone, size, saving, budget, kappa, theta_r, theta_i,
     size -= sum(saving[b] for b in first)
     second = []
     if size > budget:
-        for b in sorted(set(pool) - set(first), key=rank):
+        pool = set(pool) - set(first)
+        order = rank if weight is None else combined({b: rank(b)[:2] for b in pool}, weight)
+        for b in sorted(pool, key=order):
             if size <= kappa * budget:
                 break
             second.append(b)
             size -= saving[b]
     return first, second
+
+
+def combined(score, weight):
+    """Sort key of the combined score; the older block goes first on a tie."""
+    def scale(values):
+        low, high = min(values, default=0), max(values, default=0)
+        return lambda v: (v - low) / (high - low) if high > low else 0.0
+
+    r, i = (scale([s[k] for s in score.values()]) for k in (0, 1))
+    return lambda b: ((1 - weight) * r(score[b][0]) + weight * i(score[b][1]), b)
 
 
 def contract(net, candidates, gone, theta_c):
