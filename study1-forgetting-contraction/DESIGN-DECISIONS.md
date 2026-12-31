@@ -11,7 +11,9 @@ local model is settled. Nothing here comes from the test split, which has not be
   1. Accept commands written directly after `ACTION:`. Replayed on the 322 rejected actions of the first C1 runs on
      the 26 valid tuning tasks, the new parser accepts 265. C1 is being rerun with it.
   2. Test a larger mixture-of-experts model (Qwen3.5-35B-A3B, compact quantization) split between GPU and RAM.
-  3. Test an 8B model already trained for software tasks (SWE-Lego-Qwen3-8B).
+  3. ~~Test an 8B model already trained for software tasks (SWE-Lego-Qwen3-8B).~~ Dropped on 2026-12-30, after one
+     finished task and without a resolve rate. It follows only the OpenHands action format, which the policies do not
+     read, and with a window of 32,768 tokens it does not fit in the GPU (22 tokens per second).
   4. Test several attempts per task with a verifier that picks one (`harness/best_of_n.py`).
 - **No agent orchestration.** It is itself a way to manage context and would mix with the policies under study.
 
