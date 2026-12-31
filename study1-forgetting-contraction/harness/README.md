@@ -82,6 +82,11 @@ parameters, so these runs say nothing about which policy is better. What they sh
 - The optimizer of C6 uses the local 4B model. In a trial its guideline copied details of the failed task although
   the prompt forbids it, so candidates have to be read and compared on the tuning split.
 
+## Several attempts per task
+
+`python best_of_n.py --run-id ID` groups the repeats of an evaluated run into attempts, scores each patch with a verifier
+model and prints the resolve rate of each way of choosing. It makes no new agent runs.
+
 ## Log
 
 `runs/<run-id>/<task>.s<seed>.jsonl` has one event per line: `start` (model digest, options, server), `block`

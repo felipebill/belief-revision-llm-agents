@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from best_of_n import choose, key
 from agent import parse_action, split_reply
 from container import Container, clip
 from network import Network, contract, forget, names_in
@@ -244,6 +245,19 @@ class Tools(unittest.TestCase):
         self.assertTrue(s.startswith("a" * 10) and s.endswith("b" * 10))
 
 
+class BestOfN(unittest.TestCase):
+    def test_same_change_same_key(self):
+        a, b = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a = 1\n+a = 2\n", "--- a/x\n+++ b/x\n@@ -9 +9 @@\n ctx\n-a = 1\n+a  =  2\n+\n"
+        self.assertEqual(key(a), key(b))
+        self.assertEqual(key(""), ())
+
+    def test_choose(self):
+        x, y = ("+x",), ("+y",)
+        self.assertIsNone(choose([((), 0.9)], "both"))
+        tries = [(x, 0.2), (y, 0.9), (x, 0.3), ((), 0.0)]
+        self.assertEqual([choose(tries, r) for r in ("majority", "verifier", "both")], [0, 1, 2])
+
+
 class Actions(unittest.TestCase):
     def test_edit_keeps_backslashes_and_indentation(self):
         tool, args = parse_action("Fix it.\nACTION: edit\nPATH: a.py\nOLD:\n```\n    r'^\\w+$'\n```\nNEW:\n```python\n"
@@ -262,8 +276,19 @@ class Actions(unittest.TestCase):
         self.assertEqual(parse_action("ACTION: view\nPATH: a.py\nLINE: 7"), ("view", {"path": "a.py", "start_line": 7}))
         self.assertEqual(parse_action("**ACTION: submit**"), ("submit", {}))
 
+    def test_command_or_listing_written_as_the_action(self):
+        self.assertEqual(parse_action('Look.\n\nACTION: grep -rn "x y" . | head -5\nmore'),
+                         ("shell", {"command": 'grep -rn "x y" . | head -5'}))
+        self.assertEqual(parse_action("ACTION: `ls -la /testbed`"), ("shell", {"command": "ls -la /testbed"}))
+        self.assertEqual(parse_action("ACTION: list\nPATH: a b"), ("shell", {"command": "ls -la a"}))
+        self.assertEqual(parse_action("ACTION: shell\nls")[1], {"command": "ls"})
+
+    def test_edit_without_fences(self):
+        _, args = parse_action("ACTION: edit\nPATH: a.py\nOLD:\n    x = 1\nNEW:\n    x = 2\n    y = 3\n")
+        self.assertEqual((args["old_str"], args["new_str"]), ("    x = 1", "    x = 2\n    y = 3"))
+
     def test_invalid_actions(self):
-        for text in ("I will look.", "ACTION: shell\n", "ACTION: edit\nPATH: a.py\nx"):
+        for text in ("I will look.", "ACTION: fix the bug", "ACTION: findings are below", "ACTION: shell\n", "ACTION: edit\nPATH: a.py\nx"):
             with self.assertRaises(ValueError):
                 parse_action(text)
 

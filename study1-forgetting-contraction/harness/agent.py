@@ -7,6 +7,7 @@ by a schema corrupt code with backslashes, because the grammar forces a valid JS
 """
 import json
 import re
+import shlex
 import time
 
 import ollama_client
@@ -57,10 +58,20 @@ TASK = """Resolve this issue in {repo}:
 </issue>"""
 
 
+COMMANDS = ("cat|cd|echo|egrep|find|git|grep|head|ls|pip|pwd|pytest|python3?|rg|sed|tail|tree|wc|which|xargs")
+
+
 def parse_action(text):
     """Return (tool, args) for the first action in the reply. Raises ValueError when there is none."""
     m = re.search(r"ACTION:\W*(shell|view|edit|submit)\b[^\n]*\n?", text)
     if not m:
+        # small models often write the command itself, or a tool that does not exist, after ACTION:
+        direct = re.search(rf"ACTION:[ \t]*`?((?:{COMMANDS})\b[^\n]*)", text)
+        if direct:
+            return "shell", {"command": direct.group(1).strip("` ")}
+        listing = re.search(r"ACTION:[ \t]*list\b[^\n]*\n\s*PATH:[ \t]*`?([^\s`]+)", text)
+        if listing:
+            return "shell", {"command": f"ls -la {shlex.quote(listing.group(1))}"}
         raise ValueError("no ACTION line")
     tool, rest = m.group(1), text[m.end():]
     if tool == "submit":
@@ -79,6 +90,8 @@ def parse_action(text):
         line = re.search(r"LINE:\s*(\d+)", rest)
         return tool, {**args, "start_line": int(line.group(1)) if line else 1}
     block = re.search(r"OLD:\s*?\n?```[a-z]*\n(.*?)\n?```\s*NEW:\s*?\n?```[a-z]*\n(.*?)\n?```", rest, re.S)
+    if not block and "```" not in rest:   # fences left out; OLD still has to match the file exactly
+        block = re.search(r"OLD:[ \t]*\n(.*?)\n[ \t]*NEW:[ \t]*\n(.*?)\s*\Z", rest, re.S)
     if not block:
         raise ValueError("edit needs OLD: and NEW:, each followed by code between ``` lines")
     return tool, {**args, "old_str": block.group(1), "new_str": block.group(2)}

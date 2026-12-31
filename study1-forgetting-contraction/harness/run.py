@@ -30,6 +30,7 @@ def main():
     ap.add_argument("--num-ctx", type=int, default=65536)
     ap.add_argument("--num-predict", type=int, default=768)
     ap.add_argument("--temperature", type=float, default=0.2)
+    ap.add_argument("--presence-penalty", type=float, help="default: the one in the model file (1.5 for qwen3.5)")
     ap.add_argument("--think", action="store_true", help="turn on the reasoning phase of a reasoning model")
     a = ap.parse_args()
     params = {k: json.loads(v) for k, v in (p.split("=", 1) for p in a.param)}
@@ -53,6 +54,8 @@ def main():
             policy = policies.make(a.condition, a.budget, a.guideline, **params)
             options = {"num_ctx": a.num_ctx, "num_predict": a.num_predict, "temperature": a.temperature,
                        "top_p": 0.9, "seed": seed}
+            if a.presence_penalty is not None:
+                options["presence_penalty"] = a.presence_penalty
             try:
                 summary, patch = agent.run_task(data[iid], policy, a.model, options, a.max_steps, log,
                                                 think=a.think)

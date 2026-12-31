@@ -1,5 +1,6 @@
 """Minimal client for the Ollama chat API, with the counters the study needs."""
 import json
+import math
 import os
 import time
 import urllib.error
@@ -33,6 +34,20 @@ def placement(model):
         if m["name"] == model:
             return {"size": m["size"], "size_vram": m["size_vram"], "context_length": m["context_length"]}
     return None
+
+
+def yes_probability(model, prompt, options):
+    """Probability that the first token of the answer is YES rather than NO."""
+    r = _call("/api/chat", {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False,
+                            "options": {**options, "num_predict": 1, "temperature": 0}, "think": False,
+                            "logprobs": True, "top_logprobs": 20, "keep_alive": "10m"})
+    mass = {"YES": 0.0, "NO": 0.0}
+    for t in r["logprobs"][0]["top_logprobs"]:
+        word = t["token"].strip().upper()
+        if word in mass:
+            mass[word] += math.exp(t["logprob"])
+    total = sum(mass.values())
+    return mass["YES"] / total if total else 0.5
 
 
 def chat(model, messages, options, think=None, schema=None):

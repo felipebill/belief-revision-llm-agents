@@ -73,6 +73,38 @@ alpha 0.05 and 58% at 0.05/6, and detectable gains of 4.8 and 6.2 points.
 About 25% of the actions in these logs (304 of 1,197 when 75 of the 78 runs were done) were rejected as invalid.
 In 231 of them the model wrote a command such as `grep` directly after `ACTION:`.
 
+## C1 after accepting direct commands
+
+The harness now accepts a command written directly after `ACTION:`, a `list` action, and an edit without code fences.
+The same 26 tasks were run again, three times each (`c1-v2.csv`, `power-c1-v2.md`):
+
+| | Before | After |
+|---|---|---|
+| Runs solved | 25 of 78 (32%) | 31 of 78 (40%, 95% interval 26% to 55%) |
+| Tasks solved at least once | 15 | 17 |
+| Rejected actions | 322 of 1,298 (25%) | 88 of 1,372 (6%) |
+| Runs with a patch | 40 | 57 |
+| Runs above 6,000 tokens | 42 (54%) | 50 (64%) |
+
+The paired difference is 7.7 points (95% interval 1.3 to 15.4, bootstrap over tasks). The parser was changed after
+reading logs of these same tasks, so the gain on other tasks may be smaller. The variance between repeats is the same
+(0.141), so the power figures do not change.
+
+## Several attempts and a verifier
+
+`best_of_n.py` treats the three repeats as attempts. The same 4B model reads the issue and each patch, without the
+tests, and the patch with the highest probability of being right is chosen:
+
+| Attempts | One at random | Most common patch | Verifier | Any attempt right |
+|---|---|---|---|---|
+| 1 | 40% | 40% | 40% | 40% |
+| 2 | 40% | 47% | 53% | 54% |
+| 3 | 40% | 50% | 62% | 65% |
+
+Part of the gain comes only from discarding runs without a patch: a random choice among the patches that exist gives
+49%. The verifier picked a right patch in 7 of the 8 tasks that had both right and wrong patches, which is too few to
+trust the size of the gain. Across tasks it separates right from wrong patches only moderately (AUC 0.65).
+
 ## Limits
 
 - 11 tasks: the rates and the variance are rough, and the tasks have the smallest patches of the pool, so the
