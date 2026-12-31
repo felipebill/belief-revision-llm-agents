@@ -1,0 +1,17 @@
+instance_id,seed,resolved,status,steps,invalid_actions,patch_lines,peak_context,prompt_tokens,cached_tokens,evaluated_tokens,output_tokens,wall_s,elapsed_s
+django__django-12453,1,1,repetition,15,0,7,2693,29766,27066,2700,850,29.42,42.0
+django__django-12453,2,1,repetition,16,0,7,3234,35008,32805,2203,995,32.27,41.6
+django__django-12589,1,0,repetition,20,0,0,7849,106906,99049,7857,640,34.16,49.0
+django__django-12589,2,0,repetition,46,0,0,19167,520713,501488,19225,1571,82.1,101.2
+django__django-12708,1,0,repetition,29,0,0,14733,238049,223301,14748,1008,55.31,71.4
+django__django-12708,2,0,max_steps,50,0,0,19342,578253,558892,19361,2897,117.59,137.9
+matplotlib__matplotlib-25442,1,0,repetition,32,0,0,14319,229243,214904,14339,1157,60.98,100.3
+matplotlib__matplotlib-25442,2,0,repetition,21,0,0,6631,89611,82979,6632,755,35.45,48.2
+scikit-learn__scikit-learn-13497,1,0,repetition,13,0,0,4407,42097,37694,4403,418,20.85,31.8
+scikit-learn__scikit-learn-13497,2,0,max_steps,50,1,0,14199,495508,481250,14258,3522,122.17,143.6
+sympy__sympy-14317,1,0,repetition,14,1,0,3808,35252,31450,3802,466,21.73,32.8
+sympy__sympy-14317,2,0,repetition,33,1,0,6240,116187,109919,6268,1051,46.14,57.0
+sympy__sympy-17630,1,0,repetition,20,0,0,9449,135691,126412,9279,1654,61.07,79.8
+sympy__sympy-17630,2,0,max_steps,50,0,0,14486,482732,468241,14491,4218,142.05,170.2
+sympy__sympy-18199,1,0,repetition,10,0,0,2819,19586,16812,2774,544,20.35,28.9
+sympy__sympy-18199,2,0,repetition,11,0,0,3073,23599,20577,3022,660,23.46,30.6
