@@ -1,0 +1,73 @@
+# Study 1: design decisions and open proposals
+
+Recorded on 2026-12-30. The paper (`paper/main.tex`) does not include these points yet; it will be updated once the
+local model is settled. Nothing here comes from the test split, which has not been run.
+
+## Decided
+
+- **20 repeats per task and condition** (was 10). The number is fixed before the test split runs. Adding repeats
+  after seeing the results would invalidate the tests.
+- **Raise the capability of the local agent before tuning the policies.** Every change applies to all conditions.
+  1. Accept commands written directly after `ACTION:`. Replayed on the 322 rejected actions of the first C1 runs on
+     the 26 valid tuning tasks, the new parser accepts 265. C1 is being rerun with it.
+  2. Test a larger mixture-of-experts model (Qwen3.5-35B-A3B, compact quantization) split between GPU and RAM.
+  3. Test an 8B model already trained for software tasks (SWE-Lego-Qwen3-8B).
+  4. Test several attempts per task with a verifier that picks one (`harness/best_of_n.py`).
+- **No agent orchestration.** It is itself a way to manage context and would mix with the policies under study.
+
+Fine-tuning our own model was considered and is not planned.
+
+## Why 20 repeats and not 100
+
+Repeats reduce the randomness of the model, not the differences between tasks. If a policy helps on some tasks and
+hurts on others, only more tasks help. Approximate power of the non-inferiority test at the first Holm step (76 test
+tasks, margin 0.05, alpha 0.05/6), with the within-task variance of the first C1 runs on 26 tasks (0.141):
+
+| Repeats | Power, same effect on every task | Power, effect varies with a standard deviation of 10 points | GPU hours, 6 conditions |
+|---|---|---|---|
+| 10 | 58% | 43% | 34 |
+| 20 | 90% | 66% | 68 |
+| 30 | 98% | 77% | 102 |
+| 50 | 100% | 86% | 170 |
+| 100 | 100% | 93% | 339 |
+
+The hours assume the pace of C1 (27 s per run) and that C4a and C4b, which act the same on this suite, are run once.
+Conditions with extra model calls should take longer. The variation of the effect between tasks has not been measured;
+tuning will estimate it. If it is large, add tasks before going past 30 repeats. These figures must be computed again
+if the model or the harness changes.
+
+## Proposed, not decided
+
+**Two-part design.** All comparisons are between policies, within one model and the same tasks. The local model is
+never compared with the API model.
+
+| Part | Model | Tasks | Role |
+|---|---|---|---|
+| Main | local | 76 easy test tasks, 20 repeats; medium tasks if they qualify | test the hypotheses |
+| Replication | larger, through a paid API | a few harder tasks, fewer repeats, plus about 10 of the easy ones | exploratory: does the effect keep its direction? |
+
+- The easy tasks in the replication are the bridge. Without them, a different effect on the harder tasks could come
+  from the difficulty or from the model.
+- With about 20 tasks and 5 repeats, only differences of roughly 12 points or more would show. Report this part with
+  confidence intervals, as exploratory.
+- Medium tasks enter the main part only if the local model solves at least about 10% of them in tuning.
+- The task lists are fixed before any policy is compared. The 27 tuning tasks stay out of the final results.
+- The token budgets (6,000 and 3,000) were set for short runs. The harder tasks need budgets set by a rule fixed in
+  advance, from a small pilot on the API.
+- To limit cost, run only C1, C2, C4 and C5 on the API, and measure the real cost on 3 tasks first. **No spending
+  without explicit approval.** The provider is open (OpenAI, Anthropic or a hosted Qwen model).
+
+**How to describe the policies of related work.** C2 (drop the oldest) and C3 (summarization) stand for the policies
+compared in the Complexity Trap, and C6 follows the idea of ACON. They are our reimplementations in one harness. The
+paper should say so and should not compare our resolve rates with the published ones.
+
+**Priority.** The merge-request suite matters more than harder SWE-bench tasks, because only it tests contraction.
+
+## Hardware notes
+
+- `qwen3.5:4b` runs fully on the 8 GB GPU with a window of 65,536 tokens; the largest context seen so far is about
+  30,000. What limits the harder tasks is the capability of a model of this size, not the window. This is an
+  expectation: those tasks have not been run.
+- Keeping the context in RAM (`--no-kv-offload` in llama.cpp) is possible but slow, and saves only about 1 GB with
+  Qwen3.5. For a mixture-of-experts model, keeping the context on the GPU and part of the weights in RAM is the
+  better first test.
