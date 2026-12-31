@@ -110,19 +110,39 @@ trust the size of the gain. Across tasks it separates right from wrong patches o
 A mixture-of-experts model, file `Qwen3.5-35B-A3B-UD-IQ3_XXS.gguf` (13.1 GB, about 3 bits per weight) from
 `unsloth/Qwen3.5-35B-A3B-GGUF`, SHA-256 `9f7f59280fcac9373f9122de0ed7a19e014fc14120a68b343ea46ac5f5dd96cd`. Ollama
 splits it between the GPU and the RAM (44% on the GPU with a window of 65,536 tokens) and it writes about 43 tokens
-per second. C1 on the same 26 tasks, one run each (`c1-qwen3.5-35b-iq3.csv`):
+per second. C1 on the same 26 tasks, two runs each (`c1-qwen3.5-35b-iq3.csv`):
 
-| | 35B, one run per task | 4B, three runs per task |
+| | 35B, two runs per task | 4B, three runs per task |
 |---|---|---|
-| Runs solved | 18 of 26 (69%, 95% interval 50% to 85%) | 31 of 78 (40%, 26% to 55%) |
-| Rejected actions | 4 of 319 (1%) | 88 of 1,372 (6%) |
-| Median peak context (tokens) | 4,684 | 10,422 |
-| Runs above 6,000 tokens | 12 (46%) | 50 (64%) |
-| Mean time per run | 61 s | 36 s |
+| Runs solved | 35 of 52 (67%, 95% interval 50% to 83%) | 31 of 78 (40%, 26% to 55%) |
+| Tasks solved at least once | 19 of 26 | 17 of 26 |
+| Rejected actions | 19 of 668 (3%) | 88 of 1,372 (6%) |
+| Runs above 6,000 tokens | 26 (50%) | 50 (64%) |
+| Runs above 3,000 tokens | 45 (87%) | |
+| Mean time per run | 65 s | 36 s |
+| Variance between repeats (w) | 0.058 | 0.141 |
 
-The paired difference is 29 points (95% interval 13 to 46, bootstrap over tasks). With one run per task, the variance
-between repeats of this model is not known yet, so its power figures are missing. It solves the easy tasks with short
-histories, which leaves the policies little to remove.
+Only 3 of the 26 tasks changed outcome between the two runs, so w is estimated from few cases. If it holds, fewer
+repeats are needed than with the 4B model. It solves the easy tasks with short histories, which leaves the policies
+little to remove.
+
+## Medium tasks
+
+12 tasks drawn at random (seed 2026) from the 45 of SWE-bench Lite annotated "15 min - 1 hour" by SWE-bench Verified.
+The official patch passes on all 12 here. They are tuning tasks from now on. C1 with the 35B model, three runs each, up
+to 50 steps (`c1-medium12-35b.csv`):
+
+| | 12 medium tasks |
+|---|---|
+| Runs solved | 13 of 36 (36%, 95% interval 14% to 58%) |
+| Tasks solved at least once | 6 of 12 |
+| Runs above 6,000 and 3,000 tokens | 28 (78%) and 36 (100%) |
+| Largest context | 39,717 tokens |
+| Mean time per run | 120 s |
+| Variance between repeats (w) | 0.111 |
+
+The rate is above the 10% set beforehand for medium tasks to enter the main part, and the longer histories give the
+policies more to act on.
 
 SWE-bench is public and the model may have seen some of these fixes in training. That inflates the resolve rate, for
 all conditions alike.

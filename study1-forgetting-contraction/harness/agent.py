@@ -86,6 +86,25 @@ multiple lines
 
 Call one function at a time and wait for its result. Make a minimal change to the source, not to the tests, then finish."""
 
+# The native call format of the GLM family, for models that fall back to it whatever the prompt says
+GLM = """You are a software engineer. You fix one issue in the Python repository at /testbed.
+
+# Tools
+
+You may call one function per turn. The function signatures are within <tools></tools> XML tags:
+<tools>
+{"name": "shell", "description": "Run a bash command in /testbed, without network.", "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}
+{"name": "view", "description": "Show 100 lines of a file from start_line.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "start_line": {"type": "integer"}}, "required": ["path"]}}
+{"name": "edit", "description": "Replace old_str, the few current lines to change, copied exactly with their indentation, with new_str. old_str must occur exactly once in the file.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "old_str": {"type": "string"}, "new_str": {"type": "string"}}, "required": ["path", "old_str", "new_str"]}}
+{"name": "submit", "description": "Finish, when the issue is solved in the source code.", "parameters": {"type": "object", "properties": {}}}
+</tools>
+
+Write one short sentence of reasoning, then the function name and arguments within the following XML format:
+<tool_call>function-name<arg_key>arg-key-1</arg_key><arg_value>arg-value-1</arg_value><arg_key>arg-key-2</arg_key><arg_value>arg-value-2</arg_value></tool_call>
+
+Procedure: locate the code, view it, make a minimal edit to the source (not to the tests), check it, submit.
+Stop after one call and wait for its result. If a call fails, do not repeat it unchanged; try something else."""
+
 FORMAT_ERROR = "Error: no valid action found ({why}). Nothing was run. Write one action exactly in one of the forms above."
 
 REPEAT = "\nNote: you already ran this exact action {n} times in a row, with the result above. Take a different action."""
@@ -163,9 +182,30 @@ def parse_openhands(text):
     raise ValueError(f"str_replace_editor has no command {command!r} or a parameter is missing")
 
 
+def parse_glm(text):
+    """The same as `parse_action`, for the GLM format."""
+    m = re.search(r"<tool_call>\s*(\w+)(.*?)(?:</tool_call>|\Z)", text, re.S)
+    if not m:
+        raise ValueError("no tool call")
+    name = m.group(1)
+    given = dict(re.findall(r"<arg_key>\s*(\w+)\s*</arg_key>\s*<arg_value>(.*?)</arg_value>", m.group(2), re.S))
+    path = given.get("path", "").strip()
+    if name == "submit":
+        return name, {}
+    if name == "shell" and given.get("command", "").strip():
+        return name, {"command": given["command"]}
+    if name == "view" and path:
+        line = given.get("start_line", "1").strip()
+        return name, {"path": path, "start_line": int(line) if line.isdigit() else 1}
+    if name == "edit" and path and "old_str" in given and "new_str" in given:
+        return name, {"path": path, "old_str": given["old_str"], "new_str": given["new_str"]}
+    raise ValueError(f"{name} is unknown or a parameter is missing")
+
+
 FORMATS = {   # system prompt, parser, start of an action
     "plain": (SYSTEM, parse_action, "ACTION:"),
     "openhands": (OPENHANDS, parse_openhands, "<function="),
+    "glm": (GLM, parse_glm, "<tool_call>"),
 }
 
 

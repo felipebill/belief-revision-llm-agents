@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from best_of_n import choose, key
-from agent import parse_openhands, parse_action, split_reply
+from agent import parse_action, parse_glm, parse_openhands, split_reply
 from container import Container, clip
 from network import Network, contract, forget, names_in
 from policies import Block, DropOldest, Forgetting, FullHistory, Summarize, estimate, make, messages, remove
@@ -296,6 +296,17 @@ class Actions(unittest.TestCase):
         self.assertEqual(parse_openhands("<function=finish>\n</function>"), ("submit", {}))
         for bad in ("no call", call("str_replace_editor", par("command", "view")), call("other", "")):
             self.assertRaises(ValueError, parse_openhands, bad)
+
+    def test_glm_format(self):
+        def call(name, **args):
+            return f"Look.<tool_call>{name}" + "".join(f"<arg_key>{k}</arg_key><arg_value>{v}</arg_value>" for k, v in args.items()) + "</tool_call>"
+        self.assertEqual(parse_glm(call("shell", command="ls\ncat a")), ("shell", {"command": "ls\ncat a"}))
+        self.assertEqual(parse_glm(call("view", path="a.py", start_line=11)), ("view", {"path": "a.py", "start_line": 11}))
+        self.assertEqual(parse_glm(call("edit", path="a.py", old_str="    x = 1", new_str="")),
+                         ("edit", {"path": "a.py", "old_str": "    x = 1", "new_str": ""}))
+        self.assertEqual(parse_glm(call("submit")), ("submit", {}))
+        for bad in ("no call", call("view"), call("other", a=1), call("shell")):
+            self.assertRaises(ValueError, parse_glm, bad)
 
     def test_edit_without_fences(self):
         _, args = parse_action("ACTION: edit\nPATH: a.py\nOLD:\n    x = 1\nNEW:\n    x = 2\n    y = 3\n")
