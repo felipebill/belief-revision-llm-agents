@@ -77,6 +77,7 @@ class FullHistory:
     """C1: nothing is removed."""
     name = "C1"
     needs_changes = False   # whether the harness has to report changed files
+    needs_embeddings = False
 
     def params(self):
         return {k: v for k, v in vars(self).items() if isinstance(v, (int, float, str))}
@@ -181,28 +182,60 @@ CLAIMS_SCHEMA = {"type": "object", "required": ["claims"], "properties": {"claim
             "about": {"type": "string"}, "claim": {"type": "string"}, "cites": _IDS, "contradicts": _IDS}}}}}
 
 
+PIECE = 2000   # characters; a block is as relevant as its most relevant piece
+
+
 class Forgetting(FullHistory):
-    """C4a (uniform relevance), C4b (weighted relevance) and C5 (C4b after contraction)."""
+    """C4a (uniform relevance), C4b (weighted relevance) and C5 (C4b after contraction).
+
+    relevance="names": 1 for what names something of the goal or supports it. relevance="cosine": similarity of the
+    embeddings of the block and of the goal; claims are then extracted only for the contraction of C5."""
     needs_changes = True
 
     def __init__(self, budget, name="C4a", kappa=0.8, keep_recent=2, theta_r=0.0, theta_i=0.1, theta_c=0.5,
-                 rho_model=0.5, discount=0.0, suggestion=0.3, min_batch=0):
+                 rho_model=0.5, discount=0.0, suggestion=0.3, min_batch=0, relevance="names"):
         self.name, self.budget, self.kappa, self.keep_recent = name, budget, kappa, keep_recent
         self.theta_r, self.theta_i, self.theta_c, self.min_batch = theta_r, theta_i, theta_c, min_batch
         self.rho_model, self.discount, self.suggestion = rho_model, discount, suggestion
         self.net = network.Network(rho_model, discount)
+        if relevance not in ("names", "cosine"):
+            raise ValueError(f"unknown relevance {relevance}")
+        self.relevance, self.needs_embeddings = relevance, relevance == "cosine"
+        self.goal_texts, self.goal_vectors = {}, {}
+        if self.needs_embeddings:
+            self.net.similarity = {}
 
     def start(self, task_block, issue):
-        self.net.add_goal(task_block.id, issue)
+        self.goal_texts[self.net.add_goal(task_block.id, issue).id] = issue
 
     def review(self, block, text, blocking):
         """A reviewer requirement (merge-request suite). Returns the goal, to be revoked later."""
-        return self.net.require(block.id, text, 1.0 if blocking else self.suggestion)
+        goal = self.net.require(block.id, text, 1.0 if blocking else self.suggestion)
+        self.goal_texts[goal.id] = text
+        return goal
+
+    def compare(self, blocks, ask):
+        """Similarity to every goal of the blocks that do not have it yet."""
+        goals = [g for g in self.goal_texts if g not in self.goal_vectors]
+        if goals:
+            self.goal_vectors.update(zip(goals, ask([f"search_query: {self.goal_texts[g]}" for g in goals],
+                                                    "embedding", 0)[0]))
+            self.net.similarity.clear()
+        new = [b for b in blocks if b.id not in self.net.similarity]
+        pieces = [(b.id, b.content[i:i + PIECE]) for b in new for i in range(0, len(b.content), PIECE)]
+        if not pieces:
+            return
+        for (block, _), v in zip(pieces, ask([f"search_document: {t}" for _, t in pieces], "embedding", 0)[0]):
+            sims = self.net.similarity.setdefault(block, {})
+            for g, w in self.goal_vectors.items():
+                sims[g] = max(sims.get(g, -1.0), sum(x * y for x, y in zip(v, w)))
 
     def observe(self, block, tool, args, changed):
         self.net.observe(block.id, tool, args, block.content, changed)
 
     def claimed(self, block, blocks, ask):
+        if self.relevance == "cosine" and self.name != "C5":
+            return
         seen = [b for b in blocks if b.kind == "result" and not b.removed][-12:]
         claims = {b.block: b for b in self.net.live({b.id for b in blocks if b.removed}) if b.pred == "concludes"}
         prompt = CLAIMS.format(
@@ -239,6 +272,8 @@ class Forgetting(FullHistory):
             ids = network.contract(self.net, free, gone, self.theta_c)
             take(ids, "contraction", mixed=network.mixed(self.net, free, gone | set(ids), self.theta_c))
         free = [b for b in free if b not in gone]
+        if self.needs_embeddings:   # also below the budget: the threshold step must not see the names rule
+            self.compare([by_id[b] for b in free if saving[b] > 0], ask)
         low, over = network.forget(self.net, free, gone, size, saving, self.budget, self.kappa, self.theta_r,
                                    self.theta_i, self.name == "C4a", self.min_batch)
         take(low, "threshold")

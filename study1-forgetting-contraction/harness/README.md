@@ -80,7 +80,7 @@ parameters, so these runs say nothing about which policy is better. What they sh
   exceed the budget; with 9,000 it keeps 4.0, and 15 runs exceed it.
   The study therefore uses 6,000 tokens (moderate) and 3,000 (tight).
 - With 3,100 tokens, C3 writes a summary at almost every step once it is over the budget.
-- With one goal, relevance is 0 or 1, so importance and age decide most removals of the budget step.
+- With one goal, relevance by names is 0 or 1 (`--param relevance=cosine` gives a graded one from embeddings), so importance and age decide most removals of the budget step.
 - The optimizer of C6 uses the local 4B model. In a trial its guideline copied details of the failed task although
   the prompt forbids it, so candidates have to be read and compared on the tuning split.
 

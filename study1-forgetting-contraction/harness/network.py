@@ -68,6 +68,7 @@ class Network:
         self.beliefs, self.goals = [], []
         self.support, self.contrast = set(), set()   # (a, b): a supports b; frozenset({a, b})
         self.version, self.changes = defaultdict(int), 0
+        self.similarity = None   # {block: {goal id: cosine}}; None: relevance follows names and support
 
     # --- extraction ------------------------------------------------------------
     def add_goal(self, block, text, value=1.0):
@@ -201,6 +202,10 @@ class Network:
             i = (len(seen) - 1) / max(1, len(beliefs) - 1)
             r0, i0 = score.get(b.block, (0.0, 0.0))
             score[b.block] = (max(r, r0), max(i, i0))
+        if self.similarity is not None:   # graded relevance: the mean similarity to the goals, weighted by value
+            for block, sims in self.similarity.items():
+                r = sum(v * max(0.0, sims.get(g, 0.0)) for g, v in value.items()) / total
+                score[block] = (r, score.get(block, (0.0, 0.0))[1])
         return score
 
     def credibility(self, beliefs):

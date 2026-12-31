@@ -50,6 +50,18 @@ def yes_probability(model, prompt, options):
     return mass["YES"] / total if total else 0.5
 
 
+EMBEDDER = "nomic-embed-text:latest"
+
+
+def embed(texts):
+    """Unit vectors of the texts, computed on the CPU so that the agent's model keeps the GPU."""
+    t0 = time.perf_counter()
+    r = _call("/api/embed", {"model": EMBEDDER, "input": texts, "truncate": True, "keep_alive": "30m",
+                             "options": {"num_gpu": 0, "num_ctx": 2048}})
+    return r["embeddings"], {"model": EMBEDDER, "texts": len(texts), "tokens": r.get("prompt_eval_count", 0),
+                             "wall_s": round(time.perf_counter() - t0, 3)}
+
+
 def chat(model, messages, options, think=None, schema=None):
     """One request. `usage` splits the prompt into tokens reused from the KV cache and evaluated."""
     payload = {"model": model, "messages": messages, "options": options, "stream": False,

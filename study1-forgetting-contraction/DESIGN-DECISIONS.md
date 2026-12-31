@@ -75,10 +75,16 @@ Written on 2026-12-31 before any tuning run (`harness/tune.py`).
 |---|---|
 | C2 | m in {2, 4} x kappa in {0.5, 0.8} |
 | C3 | m in {1, 2, 4, 6} |
-| C4a | half of m in {2, 4} x kappa in {0.5, 0.8} x theta_i in {0, 0.1} |
+| C4a | (m, kappa) in {(2, 0.5), (4, 0.8)} x relevance in {names, cosine}, theta_i 0.1 |
 | C5 | the choice of C4a, with theta_c in {0.3, 0.5} x discount in {0, 0.5} |
 | C6 | four learned guidelines, with the m chosen for C3 |
 
+- **Relevance by cosine** was added on 2026-12-31, before any tuning run of C4a, because it is how Study 4 obtains
+  relevance. It is the highest cosine between a piece of the block (2,000 characters) and the goal text, from
+  `nomic-embed-text` on the CPU, averaged over the goals by their value. The names rule, defined in the paper, gives only
+  0 or 1 with one goal. With cosine, C4a makes no extraction request; C5 keeps it to find contradicted claims. If cosine
+  is chosen, the paper must change the definition of relevance and review Propositions 2 and 3, which assume that a
+  belief either serves a goal or does not.
 - Choice: the highest share of solved runs over the 76 runs; ties go to fewer tokens processed. With 76 runs the noise
   is of several points, so tuning avoids bad settings and does not find the best one. The rates of the chosen
   configurations are optimistic and are not evidence for a policy.

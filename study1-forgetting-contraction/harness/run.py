@@ -37,7 +37,12 @@ def main():
     a = ap.parse_args()
     if a.actions != "plain" and a.condition != "C1":
         ap.error("the policies read the plain format only")
-    params = {k: json.loads(v) for k, v in (p.split("=", 1) for p in a.param)}
+    params = {}
+    for k, v in (p.split("=", 1) for p in a.param):
+        try:
+            params[k] = json.loads(v)
+        except ValueError:   # a word, such as relevance=cosine
+            params[k] = v
     try:
         policies.make(a.condition, a.budget, a.guideline, **params)
     except (ValueError, TypeError, OSError) as e:

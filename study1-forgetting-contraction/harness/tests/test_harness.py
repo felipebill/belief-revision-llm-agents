@@ -168,6 +168,30 @@ class Messages(unittest.TestCase):
         self.assertEqual(m[2]["content"], "ACTION: view")
         self.assertEqual(messages([Block(0, 1, "claim", "assistant", "x", removed=True)])[0]["content"], "...")
 
+    def test_cosine_relevance_orders_the_budget_step_without_extraction(self):
+        blocks, add = claims_context()
+        task = add(0, "task", "user", "fix it")
+        p = Forgetting(budget=400, keep_recent=1, kappa=0.8, relevance="cosine")
+        p.start(task, task.content)
+        asked = []
+
+        def ask(texts, purpose, n):
+            asked.append((purpose, len(texts)))
+            near = lambda t: 1.0 if "near" in t or "query" in t else 0.1
+            return [[near(t), (1 - near(t) ** 2) ** .5] for t in texts], {}
+
+        p.claimed(add(1, "claim", "assistant", "f is wrong"), blocks, ask)
+        self.assertEqual(asked, [])                                   # no request to extract claims
+        for i, text in enumerate(("near", "far", "far")):
+            r = add(i + 2, "result", "user", (text + " ") * 600, f"view f{i}.py")
+            p.observe(r, "view", {"path": f"f{i}.py"}, [])
+        events = p.act(blocks, 900, ask, None)
+        self.assertEqual([(e["reason"], e["blocks"]) for e in events], [("budget", [1, 3])])   # not 2, older but near
+        self.assertEqual(asked, [("embedding", 1), ("embedding", 5)])   # the goal, then the pieces in reach
+        self.assertEqual(p.act(blocks, 100, ask, None), [])   # names nothing of the goal, but the names rule is off
+        with self.assertRaises(ValueError):
+            Forgetting(budget=100, relevance="x")
+
     def test_claims_are_linked_and_bad_replies_ignored(self):
         blocks, add = claims_context()
         r = add(1, "result", "user", "text", "view a.py")

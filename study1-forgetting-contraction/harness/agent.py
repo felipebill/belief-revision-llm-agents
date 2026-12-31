@@ -237,18 +237,25 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
             return b
 
         log("start", instance_id=task["instance_id"], condition=policy.name, policy=policy.params(), options=options,
-            max_steps=max_steps, think=think, actions=actions, base_commit=task["base_commit"], server=ollama_client.describe(model))
+            max_steps=max_steps, think=think, actions=actions, base_commit=task["base_commit"], server=ollama_client.describe(model),
+            embedder=ollama_client.describe(ollama_client.EMBEDDER) if policy.needs_embeddings else None)
         add(0, "system", "system", system)
         policy.start(add(0, "task", "user", TASK.format(repo=task["repo"], issue=task["problem_statement"])),
                      task["problem_statement"])
 
         status, last, repeats, peak, invalid = "max_steps", None, 0, 0, 0
         totals = {"prompt_tokens": 0, "cached_tokens": 0, "evaluated_tokens": 0, "output_tokens": 0, "wall_s": 0.0}
-        policy_tokens, removals = {"summary": 0, "extraction": 0}, {}
+        policy_tokens, removals = {"summary": 0, "extraction": 0, "embedding": 0}, {}
         step, files = 0, {}
 
         def ask(prompt, purpose, num_predict, schema=None):
             """A request made by the policy, charged to the run."""
+            if purpose == "embedding":   # a list of texts; another model, so its tokens are counted apart
+                vectors, usage = ollama_client.embed(prompt)
+                log("policy_request", step=step, purpose=purpose, **usage)
+                totals["wall_s"] += usage["wall_s"]
+                policy_tokens[purpose] += usage["tokens"]
+                return vectors, usage
             opts = {**options, "seed": options["seed"] * 1000 + 500 + step, "num_predict": num_predict}
             try:
                 text, usage = ollama_client.chat(model, prompt, opts, think, schema)
@@ -331,7 +338,8 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
         summary = {"instance_id": task["instance_id"], "condition": policy.name, "seed": options["seed"],
                    "status": status, "steps": step, "invalid_actions": invalid, "peak_context": peak,
                    **{k: round(v, 2) for k, v in totals.items()}, "summary_tokens": policy_tokens["summary"],
-                   "extraction_tokens": policy_tokens["extraction"], "removals": removals, "elapsed_s": round(time.time() - t0, 1),
+                   "extraction_tokens": policy_tokens["extraction"],
+                   "embedding_tokens": policy_tokens["embedding"], "removals": removals, "elapsed_s": round(time.time() - t0, 1),
                    "patch_lines": sum(1 for l in patch.splitlines()
                                       if l[:1] in "+-" and l[:3] not in ("+++", "---")),
                    "placement": ollama_client.placement(model)}

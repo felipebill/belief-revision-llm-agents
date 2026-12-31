@@ -24,9 +24,8 @@ NAMES = {"m": "keep_recent"}
 GRID = {
     "C2": [dict(m=m, kappa=k) for m in (2, 4) for k in (0.5, 0.8)],
     "C3": [dict(m=m) for m in (1, 2, 4, 6)],
-    # half of the 2 x 2 x 2 grid: every pair of values of two parameters appears once
-    "C4a": [dict(m=2, kappa=0.5, theta_i=0), dict(m=2, kappa=0.8, theta_i=0.1),
-            dict(m=4, kappa=0.5, theta_i=0.1), dict(m=4, kappa=0.8, theta_i=0)],
+    # the two measures of relevance, under the same strong and mild reduction
+    "C4a": [dict(m=m, kappa=k, theta_i=0.1, relevance=r) for m, k in ((2, 0.5), (4, 0.8)) for r in ("names", "cosine")],
     "C5": [dict(theta_c=c, discount=d) for c in (0.3, 0.5) for d in (0, 0.5)],
 }
 
@@ -61,7 +60,7 @@ def main():
     ap.add_argument("--repeats", type=int, default=REPEATS, help="stop after this repeat, or rank with so many")
     ap.add_argument("--guidelines", default="guidelines")
     a = ap.parse_args()
-    base = {k: json.loads(v) for k, v in (p.split("=", 1) for p in a.base)}
+    base = {k: v if k == "relevance" else json.loads(v) for k, v in (p.split("=", 1) for p in a.base)}
     ids = tasks()
     plan = [(c, p, g) for c in a.conditions for p, g in configs(c, base, a.guidelines)]
     if a.action == "run":
@@ -72,7 +71,7 @@ def main():
                     extra = ["--guideline", guide] if guide else []
                     call("run.py", "--run-id", run_id(cond, params, guide, size), "--model", MODEL, "--condition", cond,
                          "--budget", BUDGET, "--max-steps", STEPS[size], "--repeats", repeat, *extra,
-                         "--param", *(f"{NAMES.get(k, k)}={json.dumps(v)}" for k, v in params.items()),
+                         "--param", *(f"{NAMES.get(k, k)}={v}" for k, v in params.items()),
                          "--tasks", *ids[size])
         return
     rows = []
