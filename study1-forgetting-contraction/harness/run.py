@@ -30,9 +30,13 @@ def main():
     ap.add_argument("--num-ctx", type=int, default=65536)
     ap.add_argument("--num-predict", type=int, default=768)
     ap.add_argument("--temperature", type=float, default=0.2)
+    ap.add_argument("--actions", choices=agent.FORMATS, default="plain",
+                    help="action format; openhands for models trained on its trajectories, only with C1")
     ap.add_argument("--presence-penalty", type=float, help="default: the one in the model file (1.5 for qwen3.5)")
     ap.add_argument("--think", action="store_true", help="turn on the reasoning phase of a reasoning model")
     a = ap.parse_args()
+    if a.actions != "plain" and a.condition != "C1":
+        ap.error("the policies read the plain format only")
     params = {k: json.loads(v) for k, v in (p.split("=", 1) for p in a.param)}
     try:
         policies.make(a.condition, a.budget, a.guideline, **params)
@@ -58,7 +62,7 @@ def main():
                 options["presence_penalty"] = a.presence_penalty
             try:
                 summary, patch = agent.run_task(data[iid], policy, a.model, options, a.max_steps, log,
-                                                think=a.think)
+                                                think=a.think, actions=a.actions)
             except (subprocess.SubprocessError, OSError) as e:   # keep the batch going; the task is rerun next time
                 print(iid, "FAILED", repr(e)[:300], flush=True)
                 continue

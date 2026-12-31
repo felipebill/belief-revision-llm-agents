@@ -82,6 +82,12 @@ parameters, so these runs say nothing about which policy is better. What they sh
 - The optimizer of C6 uses the local 4B model. In a trial its guideline copied details of the failed task although
   the prompt forbids it, so candidates have to be read and compared on the tuning split.
 
+## Other action formats
+
+`--actions openhands` prompts and parses the function calls of OpenHands, for models fine-tuned on its trajectories
+such as SWE-Lego. It works only with C1, because the policies read the plain format. Give the model name with its tag
+(`name:tag`), as `ollama list` prints it.
+
 ## Several attempts per task
 
 `python best_of_n.py --run-id ID` groups the repeats of an evaluated run into attempts, scores each patch with a verifier

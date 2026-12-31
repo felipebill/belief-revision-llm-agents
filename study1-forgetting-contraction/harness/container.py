@@ -93,6 +93,14 @@ class Container:
         line = text[:text.index(old_str)].count("\n") + 1
         return "Edited. " + self.view(path, max(1, line - 5))[:1500]
 
+    def create(self, path, text):
+        full = self._path(path)
+        if self._exec(["test", "-e", full])[0] == 0:
+            return f"Error: {path} already exists. No change was made."
+        code, err = self._exec(["sh", "-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", full],
+                               stdin=text.encode("utf-8"))
+        return "Error: " + clip(err, 500) if code else f"Created {path}."
+
     def patch(self):
         """Everything the agent changed, as a diff against the starting commit."""
         self._exec(["git", "add", "-A"])
@@ -109,7 +117,7 @@ class Container:
 
     def run(self, tool, args):
         try:
-            return {"shell": self.shell, "view": self.view, "edit": self.edit}[tool](**args)
+            return {"shell": self.shell, "view": self.view, "edit": self.edit, "create": self.create}[tool](**args)
         except (ValueError, TypeError) as e:
             return f"Error: {e}"
         except subprocess.TimeoutExpired:

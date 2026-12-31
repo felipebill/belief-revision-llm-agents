@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from best_of_n import choose, key
-from agent import parse_action, split_reply
+from agent import parse_openhands, parse_action, split_reply
 from container import Container, clip
 from network import Network, contract, forget, names_in
 from policies import Block, DropOldest, Forgetting, FullHistory, Summarize, estimate, make, messages, remove
@@ -282,6 +282,20 @@ class Actions(unittest.TestCase):
         self.assertEqual(parse_action("ACTION: `ls -la /testbed`"), ("shell", {"command": "ls -la /testbed"}))
         self.assertEqual(parse_action("ACTION: list\nPATH: a b"), ("shell", {"command": "ls -la a"}))
         self.assertEqual(parse_action("ACTION: shell\nls")[1], {"command": "ls"})
+
+    def test_openhands_format(self):
+        call = "Look.\n<function={}>\n{}\n</function>".format
+        par = "<parameter={}>{}</parameter>".format
+        edit = "\n".join([par("command", "str_replace"), par("path", "/testbed/a.py"), par("old_str", "\n    x = 1\n"), par("new_str", "    x = 2")])
+        self.assertEqual(parse_openhands(call("str_replace_editor", edit)),
+                         ("edit", {"path": "/testbed/a.py", "old_str": "    x = 1", "new_str": "    x = 2"}))
+        view = par("command", "view") + par("path", "/testbed/a.py") + par("view_range", "[11, 60]")
+        self.assertEqual(parse_openhands(call("str_replace_editor", view)), ("view", {"path": "/testbed/a.py", "start_line": 11}))
+        self.assertEqual(parse_openhands(call("str_replace_editor", par("command", "view") + par("path", "/testbed")))[0], "shell")
+        self.assertEqual(parse_openhands(call("execute_bash", par("command", "ls"))), ("shell", {"command": "ls"}))
+        self.assertEqual(parse_openhands("<function=finish>\n</function>"), ("submit", {}))
+        for bad in ("no call", call("str_replace_editor", par("command", "view")), call("other", "")):
+            self.assertRaises(ValueError, parse_openhands, bad)
 
     def test_edit_without_fences(self):
         _, args = parse_action("ACTION: edit\nPATH: a.py\nOLD:\n    x = 1\nNEW:\n    x = 2\n    y = 3\n")

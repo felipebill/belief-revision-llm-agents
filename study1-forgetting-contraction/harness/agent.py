@@ -47,7 +47,46 @@ their indentation, and must occur exactly once in the file; NEW holds the lines 
 Procedure: locate the code, view it, make a minimal edit to the source (not to the tests), check it, submit.
 Stop after one action and wait for its result. If an action fails, do not repeat it unchanged; try something else."""
 
-FORMAT_ERROR = "Error: no valid action found ({why}). Nothing was run. Write one action exactly in one of the four forms."
+# The action format of OpenHands, for models fine-tuned on its trajectories
+OPENHANDS = """You are a helpful software engineer assistant that can interact with a computer to solve tasks.
+
+You have access to the following functions:
+
+---- BEGIN FUNCTION #1: execute_bash ----
+Description: Execute a bash command in /testbed, without network.
+Parameters:
+  (1) command (string, required): The bash command to execute.
+---- END FUNCTION #1 ----
+
+---- BEGIN FUNCTION #2: str_replace_editor ----
+Description: View, create and edit files.
+Parameters:
+  (1) command (string, required): One of `view`, `create`, `str_replace`.
+  (2) path (string, required): Absolute path to a file or directory, such as /testbed/file.py.
+  (3) file_text (string, optional): Required by `create`, the content of the file.
+  (4) old_str (string, optional): Required by `str_replace`, the lines to replace, copied exactly from the file. It must occur once.
+  (5) new_str (string, optional): Required by `str_replace`, the lines that replace old_str.
+  (6) view_range (array, optional): Used by `view`, such as [11, 60]. A view shows at most 100 lines.
+---- END FUNCTION #2 ----
+
+---- BEGIN FUNCTION #3: finish ----
+Description: Signals that the issue is solved in the source code.
+---- END FUNCTION #3 ----
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<function=example_function_name>
+<parameter=example_parameter_1>value_1</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+
+Call one function at a time and wait for its result. Make a minimal change to the source, not to the tests, then finish."""
+
+FORMAT_ERROR = "Error: no valid action found ({why}). Nothing was run. Write one action exactly in one of the forms above."
 
 REPEAT = "\nNote: you already ran this exact action {n} times in a row, with the result above. Take a different action."""
 
@@ -97,18 +136,52 @@ def parse_action(text):
     return tool, {**args, "old_str": block.group(1), "new_str": block.group(2)}
 
 
-def split_reply(text):
+def parse_openhands(text):
+    """The same as `parse_action`, for the OpenHands format."""
+    m = re.search(r"<function=(\w+)>(.*?)(?:</function>|\Z)", text, re.S)
+    if not m:
+        raise ValueError("no function call")
+    name, given = m.group(1), {}
+    for key, value in re.findall(r"<parameter=(\w+)>(.*?)</parameter>", m.group(2), re.S):
+        given[key] = value.removeprefix("\n").removesuffix("\n")
+    if name == "finish":
+        return "submit", {}
+    if name == "execute_bash" and given.get("command", "").strip():
+        return "shell", {"command": given["command"]}
+    if name != "str_replace_editor" or not given.get("path", "").strip():
+        raise ValueError(f"{name} is unknown or a parameter is missing")
+    command, path = given.get("command", "").strip(), given["path"].strip()
+    if command == "view":
+        lines = re.match(r"\s*\[?\s*(\d+)", given.get("view_range", ""))
+        if not lines and "." not in path.rsplit("/", 1)[-1]:   # a directory
+            return "shell", {"command": f"find {shlex.quote(path)} -maxdepth 2 -not -path '*/.*' | sort | head -200"}
+        return "view", {"path": path, "start_line": int(lines.group(1)) if lines else 1}
+    if command == "create" and "file_text" in given:
+        return "create", {"path": path, "text": given["file_text"] + "\n"}
+    if command == "str_replace" and "old_str" in given:
+        return "edit", {"path": path, "old_str": given["old_str"], "new_str": given.get("new_str", "")}
+    raise ValueError(f"str_replace_editor has no command {command!r} or a parameter is missing")
+
+
+FORMATS = {   # system prompt, parser, start of an action
+    "plain": (SYSTEM, parse_action, "ACTION:"),
+    "openhands": (OPENHANDS, parse_openhands, "<function="),
+}
+
+
+def split_reply(text, start="ACTION:"):
     """Text the model wrote before its action, and the action."""
-    at = text.find("ACTION:")
+    at = text.find(start)
     if at < 0:
         return text, ""
     at = text.rfind("\n", 0, at) + 1
     return (text[:at], text[at:]) if text[:at].strip() else ("", text)
 
 
-def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, think=None):
+def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, think=None, actions="plain"):
     """Run one task. Returns the summary; writes one JSON event per line to log_path."""
     t0 = time.time()
+    system, parse, start = FORMATS[actions]
     with open(log_path, "w", encoding="utf-8", newline="\n") as f, Container(task["image"]) as box:
         def log(event, **kw):
             f.write(json.dumps({"event": event, "t": round(time.time() - t0, 3), **kw}) + "\n")
@@ -124,8 +197,8 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
             return b
 
         log("start", instance_id=task["instance_id"], condition=policy.name, policy=policy.params(), options=options,
-            max_steps=max_steps, think=think, base_commit=task["base_commit"], server=ollama_client.describe(model))
-        add(0, "system", "system", SYSTEM)
+            max_steps=max_steps, think=think, actions=actions, base_commit=task["base_commit"], server=ollama_client.describe(model))
+        add(0, "system", "system", system)
         policy.start(add(0, "task", "user", TASK.format(repo=task["repo"], issue=task["problem_statement"])),
                      task["problem_statement"])
 
@@ -168,7 +241,7 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
                 totals[k] += usage[k] or 0
             size = usage["prompt_tokens"] + usage["output_tokens"]
             peak = max(peak, size)
-            claim, action = split_reply(text)
+            claim, action = split_reply(text, start)
             said = add(step, "claim", "assistant", claim) if claim else None
             if action:
                 add(step, "call", "assistant", action, msg=said.msg if said else None)
@@ -176,7 +249,7 @@ def run_task(task, policy, model, options, max_steps, log_path, max_repeats=6, t
                 status = "context_exhausted"
                 break
             try:
-                tool, args = parse_action(text)
+                tool, args = parse(text)
             except ValueError as e:
                 invalid += 1
                 repeats, last = (repeats + 1 if text == last else 1), text
