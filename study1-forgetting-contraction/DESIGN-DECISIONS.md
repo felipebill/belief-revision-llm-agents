@@ -1,6 +1,6 @@
 # Study 1: design decisions and open proposals
 
-Recorded on 2026-12-30. The paper (`paper/main.tex`) does not include these points yet; it will be updated once the
+Recorded on 2026-12-30, updated on 2026-12-31. The paper (`paper/main.tex`) does not include these points yet; it will be updated once the
 local model is settled. Nothing here comes from the test split, which has not been run.
 
 ## Decided
@@ -37,15 +37,43 @@ The hours assume the pace of C1 (27 s per run) and that C4a and C4b, which act t
 Conditions with extra model calls should take longer. The variation of the effect between tasks has not been measured;
 tuning will estimate it. If it is large, add tasks before going past 30 repeats. These figures must be computed again
 if the model or the harness changes.
+They are for the 4B model; the figures for the 35B model are below.
 
 ## Proposed, not decided
+
+**Main model: Qwen3.5-35B-A3B** in place of the 4B model. In C1 it solves 67% of the easy runs against 40%, and 36% of the
+medium ones. Flint 1.1 was tested as an alternative and is not recommended: 42% and 25% at its recommended temperature,
+and slower (`pilot-swebench/README.md`).
+
+**Tasks and repeats: 76 easy plus 33 medium tasks, 10 repeats**, in place of 76 easy tasks with 20 repeats. This would
+change the decision above on 20 repeats. Approximate power at the first Holm step (margin 0.05, alpha 0.05/6) and GPU
+hours with the 35B model:
+
+| Tasks | Repeats | Power, same effect on every task | Power, effect SD of 10 points | GPU hours, 5 conditions |
+|---|---|---|---|---|
+| 76 easy | 10 | 95% | 72% | 69 |
+| 76 easy | 20 | 100% | 86% | 137 |
+| 76 easy + 33 medium | 5 | 74% | 59% | 62 |
+| **76 easy + 33 medium** | **10** | **97%** | **82%** | **124** |
+| 76 easy + 33 medium | 20 | 100% | 94% | 247 |
+
+- The power is about the same as with 20 repeats of the easy tasks alone, for slightly less time. The reason to prefer
+  it is the longer histories: every medium run passed 3,000 tokens and 78% passed 6,000, against 87% and 50% of the easy.
+- Five distinct conditions, because C4a and C4b do the same on this suite. The hours assume the pace of C1 and one
+  budget; summaries will take longer, and a second budget adds to them.
+- The 33 medium tasks have not been run or checked. The table assumes they behave like the 12 of the pilot. The variance
+  between repeats comes from two or three runs per task.
+- Large tasks (21% solved, 8 tasks) stay out of the main part.
+
+**Searching for the finished fix.** Forbid it in the prompt of every condition, or report the matches of
+`harness/leak_check.py`. The 35B model did it in none of 112 runs.
 
 **Two-part design.** All comparisons are between policies, within one model and the same tasks. The local model is
 never compared with the API model.
 
 | Part | Model | Tasks | Role |
 |---|---|---|---|
-| Main | local | 76 easy test tasks, 20 repeats; medium tasks if they qualify | test the hypotheses |
+| Main | local | 76 easy test tasks, 20 repeats; medium tasks if they qualify (they did: 36%) | test the hypotheses |
 | Replication | larger, through a paid API | a few harder tasks, fewer repeats, plus about 10 of the easy ones | exploratory: does the effect keep its direction? |
 
 - The easy tasks in the replication are the bridge. Without them, a different effect on the harder tasks could come
@@ -69,7 +97,7 @@ paper should say so and should not compare our resolve rates with the published 
 
 - `qwen3.5:4b` runs fully on the 8 GB GPU with a window of 65,536 tokens; the largest context seen so far is about
   30,000. What limits the harder tasks is the capability of a model of this size, not the window. This is an
-  expectation: those tasks have not been run.
+  expectation: those tasks have not been run with it. The 35B model reached 39,717 tokens on the medium ones.
 - Keeping the context in RAM (`--no-kv-offload` in llama.cpp) is possible but slow, and saves only about 1 GB with
   Qwen3.5. For a mixture-of-experts model, keeping the context on the GPU and part of the weights in RAM is the
   better first test.

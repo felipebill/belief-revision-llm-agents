@@ -1,0 +1,13 @@
+instance_id,seed,resolved,status,steps,invalid_actions,patch_lines,peak_context,prompt_tokens,cached_tokens,evaluated_tokens,output_tokens,wall_s,elapsed_s
+django__django-13028,1,0,max_steps,50,0,0,15188,439165,423907,15258,4016,136.12,164.6
+django__django-13033,1,0,max_steps,50,0,0,18659,546355,527813,18542,6388,199.32,228.1
+django__django-13964,1,0,max_steps,50,0,0,16314,519793,503563,16230,5826,182.56,212.6
+django__django-15695,1,0,max_steps,50,0,0,18411,529906,511431,18475,2770,113.15,135.5
+pylint-dev__pylint-7080,1,0,max_steps,50,0,0,21929,819632,797703,21929,3627,141.79,167.3
+scikit-learn__scikit-learn-10297,1,1,max_steps,50,0,11,15008,535058,520002,15056,5040,158.69,186.1
+scikit-learn__scikit-learn-25747,1,0,repetition,47,0,0,15514,497494,481984,15510,3397,122.65,154.0
+sphinx-doc__sphinx-11445,1,0,max_steps,50,0,0,21354,510593,489336,21257,8692,248.91,279.5
+sympy__sympy-13647,1,1,max_steps,50,0,2,12499,385522,372963,12559,4040,132.02,158.7
+sympy__sympy-18698,1,0,max_steps,50,5,0,17019,504221,487863,16358,6281,191.59,218.0
+sympy__sympy-20154,1,1,submitted,32,0,26,15385,266551,251123,15428,3705,121.21,139.3
+sympy__sympy-23262,1,0,max_steps,50,0,0,9017,294430,285377,9053,2918,100.16,125.7

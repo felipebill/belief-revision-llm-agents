@@ -14,6 +14,7 @@ policy that decides which blocks leave the context. Everything runs on one machi
 | `ollama_client.py` | chat request, token counts split into reused and evaluated, model identity |
 | `run.py` | runs tasks under one condition; finished runs are skipped, so it can be resumed |
 | `evaluate.py` | official SWE-bench evaluation of a run or of the reference patches |
+| `leak_check.py` | lists the runs that looked for a finished fix in git history, installed packages or the network |
 | `summarize.py`, `power.py` | per-run table, peak contexts, power of the accuracy tests |
 
 ## Conditions
@@ -87,6 +88,10 @@ parameters, so these runs say nothing about which policy is better. What they sh
 `--actions openhands` prompts and parses the function calls of OpenHands, for models fine-tuned on its trajectories
 such as SWE-Lego. It works only with C1, because the policies read the plain format. Give the model name with its tag
 (`name:tag`), as `ollama list` prints it.
+
+`--actions glm` does the same for the `<tool_call>` format of the GLM family, which Flint 1.1 writes whatever the prompt
+asks. Ollama's own parser for that format rejects tools that were not declared, so the model must be created without a
+`PARSER` line. It also works only with C1.
 
 ## Several attempts per task
 

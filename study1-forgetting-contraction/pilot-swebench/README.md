@@ -3,9 +3,11 @@
 **Question.** Can task accuracy give statistically meaningful results for Study 1 with a quantized local
 model on the easiest tasks of SWE-bench Lite?
 
-**Answer.** Not with `llama3.1:8b`, which solves 3% of the runs. With `qwen3.5:4b`, which solves 33%, yes for
-differences of about 5 points or more, with 10 runs per task. The study now uses this model, a margin of 0.05
-and 10 runs per task.
+**Answer (first pilot).** Not with `llama3.1:8b`, which solves 3% of the runs. With `qwen3.5:4b`, which solves 33%, yes for
+differences of about 5 points or more, with 10 runs per task. The margin is 0.05.
+
+**Update, 31 December 2026.** `Qwen3.5-35B-A3B` solves 67% of the easy runs and 36% of the medium ones on the same
+machine, and is the model proposed for the study. See the sections from "A larger model" on.
 
 ## Setup
 
@@ -144,16 +146,62 @@ to 50 steps (`c1-medium12-35b.csv`):
 The rate is above the 10% set beforehand for medium tasks to enter the main part, and the longer histories give the
 policies more to act on.
 
+## Large tasks
+
+8 tasks of SWE-bench Lite, 3 annotated as 1 to 4 hours and 5 without annotation whose official patch changes more than 12
+lines. The official patch passes on all 8. C1 with the 35B model, three runs each, up to 50 steps (`c1-large8-35b.csv`):
+5 of 24 runs solved (21%, 95% interval 4% to 46%), 3 of 8 tasks solved at least once, 92 s per run, largest context
+31,116 tokens. Too few tasks and too few solved runs for the main part of the study.
+
+## Flint 1.1
+
+A 40B mixture-of-experts model compressed to about 3 bits per weight, run through Ollama with 65% on the CPU and 35% on
+the GPU at a window of 65,536 tokens (43 to 47 tokens per second). It ignored the plain action format, so it uses
+`--actions glm`. C1 only, reasoning off:
+
+| | Easy, 26 tasks | Medium, 12 tasks | Large, 8 tasks |
+|---|---|---|---|
+| 35B | 35 of 52 (67%) | 13 of 36 (36%) | 5 of 24 (21%) |
+| Flint, temperature 0.2 | 15 of 52 (29%) | 3 of 36 (8%) | 2 of 16 (13%) |
+| Flint, temperature 1.0 (recommended by its vendor) | 11 of 26 (42%, 95% interval 23% to 62%) | 3 of 12 (25%, 0% to 50%) | not run |
+| Flint at 1.0, mean time per run | 85 s | 181 s | |
+
+- At 0.2, the temperature of the other models, 84 of the 104 runs ended in a loop of repeated actions, so those numbers
+  understate the model. At 1.0 only 2 of 38 did; 31 of 38 reached the step limit instead.
+- 35B minus Flint at 1.0, paired by task: 25 points on the easy tasks (95% interval 6 to 44) and 11 on the medium ones
+  (-3 to 28). The Flint side has one run per task, and the medium difference is not established.
+- The two models used different action formats and temperatures. This compares two settings, not the models in general.
+- With reasoning on (temperature 1.0), 1 of 4 easy tasks was solved at about 1,000 s per run. Those 4 were taken from
+  tasks that Flint had failed at 0.2 and the 35B had solved, so 1 of 4 is not a general rate.
+- A presence penalty of 1.5 on 8 tasks selected in the same way solved 4, as many as without it.
+
+Files: `c1-flint-*.csv` (0.2) and `flint-t1*.csv` (1.0).
+
+## Runs that look for the finished fix
+
+Some Flint runs searched for the published fix: git history, the whole disk, `pip download` of a newer release, GitHub.
+The containers have no network and their history stops before the fix. `harness/leak_check.py` lists such commands. It is
+a wide filter that also matches a harmless `git log`:
+
+| Runs | With a match |
+|---|---|
+| 35B, all | 0 of 112 |
+| 4B, `c1-v2` | 0 of 78 |
+| Flint, temperature 0.2 | 7 of 104 |
+| Flint, temperature 1.0 | 12 of 38 |
+
+In the matches read, no search returned the fix. Only the beginning of each result was read, so this is not a full audit.
+
 SWE-bench is public and the model may have seen some of these fixes in training. That inflates the resolve rate, for
 all conditions alike.
 
 ## Limits
 
-- 11 tasks: the rates and the variance are rough, and the tasks have the smallest patches of the pool, so the
-  rate on the whole pool may be lower. The power is computed again on the 27 tuning tasks.
+- The rates and variances come from 26 easy, 12 medium and 8 large tasks with one to three runs each. They are rough.
 - Any policy-by-task effect raises the number of tasks needed.
-- The prompt, the action format, the model and the window were chosen on these tasks, so they belong to the
+- The prompt, the action formats, the models and the window were chosen on these tasks, so they all belong to the
   tuning split. With the first complete version `llama3.1:8b` solved 0 of 33 runs (`first-prompt-llama3.1-8b.csv`).
-- The tasks are the easiest ones on purpose: conclusions hold for easy tasks and a small model, and the resolve
-  rates are not comparable with those of other studies.
+- The easy tasks were chosen for being easy, and the harness is our own: the resolve rates are not comparable with those
+  of other studies.
+- Every run here is C1. Nothing here says which policy is better.
 - The benchmark is public and may be in the training data of the models.
