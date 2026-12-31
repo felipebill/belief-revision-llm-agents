@@ -14,6 +14,7 @@ policy that decides which blocks leave the context. Everything runs on one machi
 | `ollama_client.py` | chat request, token counts split into reused and evaluated, model identity |
 | `run.py` | runs tasks under one condition; finished runs are skipped, so it can be resumed |
 | `evaluate.py` | official SWE-bench evaluation of a run or of the reference patches |
+| `tune.py` | runs the tuning grid of C2 to C6 and ranks the configurations |
 | `leak_check.py` | lists the runs that looked for a finished fix in git history, installed packages or the network |
 | `summarize.py`, `power.py` | per-run table, peak contexts, power of the accuracy tests |
 

@@ -5,11 +5,14 @@ local model is settled. Nothing here comes from the test split, which has not be
 
 ## Decided
 
-- **20 repeats per task and condition** (was 10). The number is fixed before the test split runs. Adding repeats
+- **Main model: Qwen3.5-35B-A3B** (2026-12-31), in place of the 4B model. In C1 it solves 67% of the easy runs against
+  40%, and 36% of the medium ones. Flint 1.1 was tested and not chosen (`pilot-swebench/README.md`).
+- **76 easy plus 33 medium test tasks, 10 repeats per task and condition** (2026-12-31), in place of 76 easy tasks with
+  20 repeats. The number is fixed before the test split runs. Adding repeats
   after seeing the results would invalidate the tests.
 - **Raise the capability of the local agent before tuning the policies.** Every change applies to all conditions.
   1. Accept commands written directly after `ACTION:`. Replayed on the 322 rejected actions of the first C1 runs on
-     the 26 valid tuning tasks, the new parser accepts 265. C1 is being rerun with it.
+     the 26 valid tuning tasks, the new parser accepts 265.
   2. Test a larger mixture-of-experts model (Qwen3.5-35B-A3B, compact quantization) split between GPU and RAM.
   3. ~~Test an 8B model already trained for software tasks (SWE-Lego-Qwen3-8B).~~ Dropped on 2026-12-30, after one
      finished task and without a resolve rate. It follows only the OpenHands action format, which the policies do not
@@ -39,14 +42,9 @@ tuning will estimate it. If it is large, add tasks before going past 30 repeats.
 if the model or the harness changes.
 They are for the 4B model; the figures for the 35B model are below.
 
-## Proposed, not decided
+## Power and time with the 35B model
 
-**Main model: Qwen3.5-35B-A3B** in place of the 4B model. In C1 it solves 67% of the easy runs against 40%, and 36% of the
-medium ones. Flint 1.1 was tested as an alternative and is not recommended: 42% and 25% at its recommended temperature,
-and slower (`pilot-swebench/README.md`).
-
-**Tasks and repeats: 76 easy plus 33 medium tasks, 10 repeats**, in place of 76 easy tasks with 20 repeats. This would
-change the decision above on 20 repeats. Approximate power at the first Holm step (margin 0.05, alpha 0.05/6) and GPU
+Approximate power at the first Holm step (margin 0.05, alpha 0.05/6) and GPU
 hours with the 35B model:
 
 | Tasks | Repeats | Power, same effect on every task | Power, effect SD of 10 points | GPU hours, 5 conditions |
@@ -64,6 +62,31 @@ hours with the 35B model:
 - The 33 medium tasks have not been run or checked. The table assumes they behave like the 12 of the pilot. The variance
   between repeats comes from two or three runs per task.
 - Large tasks (21% solved, 8 tasks) stay out of the main part.
+
+## Tuning plan
+
+Written on 2026-12-31 before any tuning run (`harness/tune.py`).
+
+- 26 easy tasks (30 steps) and the 12 medium tasks of the pilot (50 steps), two runs each: 76 runs per configuration.
+  Budget of 6,000 tokens. The tight budget reuses the parameters.
+- Four configurations per condition. `m` is the number of latest tool results always kept.
+
+| Condition | Configurations |
+|---|---|
+| C2 | m in {2, 4} x kappa in {0.5, 0.8} |
+| C3 | m in {1, 2, 4, 6} |
+| C4a | half of m in {2, 4} x kappa in {0.5, 0.8} x theta_i in {0, 0.1} |
+| C5 | the choice of C4a, with theta_c in {0.3, 0.5} x discount in {0, 0.5} |
+| C6 | four learned guidelines, with the m chosen for C3 |
+
+- Choice: the highest share of solved runs over the 76 runs; ties go to fewer tokens processed. With 76 runs the noise
+  is of several points, so tuning avoids bad settings and does not find the best one. The rates of the chosen
+  configurations are optimistic and are not evidence for a policy.
+- C4b does the same as C4a here (one goal), so the suggestion weight waits for the merge-request suite. theta_r stays 0,
+  because relevance is 0 or 1. The reliability of model claims stays 0.5.
+- The test split starts only after the parameters are frozen and with explicit approval.
+
+## Proposed, not decided
 
 **Searching for the finished fix.** Forbid it in the prompt of every condition, or report the matches of
 `harness/leak_check.py`. The 35B model did it in none of 112 runs.
